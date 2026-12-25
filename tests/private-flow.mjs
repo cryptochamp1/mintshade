@@ -1,3 +1,6 @@
+import { createDecipheriv, createHash } from "node:crypto";
+import { merchantKey, receiptsPrefix } from "../src/walletStorage.ts";
+import { defaultRpc } from "../src/bscRpc.mjs";
 import { usePg, web } from "./pg-harness.mjs";
 // Ephemeral localhost test. The real pages, order service, SDK payment request,
 // encryption, backup, note discovery and receipt parser run together. The signer,
@@ -32,7 +35,7 @@ const merchant = identity("0x" + "11".repeat(20)),
 // Optional RPC reads use only the public pricing contracts and the active verifier.
 // This flag cannot broadcast or supply real chain membership or a real receipt.
 const verifyBNB = process.argv.includes("--verify-bnb");
-const rpcURL = process.env.BSC_RPC || "https://bsc-rpc.publicnode.com";
+const rpcURL = process.env.BSC_RPC || defaultRpc;
 const quote = verifyBNB
   ? await (await import("../src/sharePricing.ts")).priceAtBlock("39", rpcURL)
   : { shares: "38.75", block: "123", validUntil: Date.now() + 600000 };
@@ -231,8 +234,7 @@ try {
             .startsWith(url + "/")
         )
           return r.continue();
-        if (!r.request().url().includes("bsc-rpc.publicnode.com"))
-          return r.abort();
+        if (!r.request().url().startsWith(defaultRpc)) return r.abort();
         const { id, method } = r.request().postDataJSON();
         return r.fulfill({ json: { jsonrpc: "2.0", id, result: rpc(method) } });
       });
@@ -380,6 +382,44 @@ try {
     );
     await wait(m, "Copy payment link");
     const link = await m.locator(".sale .copy input").inputValue();
+    // Read the sealed records with the original v1 backup format. Browser
+    // storage names can change without invalidating downloaded archives.
+    if (file) {
+      const records = await m.evaluate(() => Object.entries(localStorage));
+      const prefix = receiptsPrefix(merchant.orderKey);
+      const decodeV1 = (scope, data) => {
+        const bytes = Buffer.from(data, "base64");
+        const key = createHash("sha256")
+          .update(scope + ":" + merchant.orderKey)
+          .digest();
+        const cipher = createDecipheriv(
+          "aes-256-gcm",
+          key,
+          bytes.subarray(0, 12),
+        );
+        cipher.setAuthTag(bytes.subarray(-16));
+        return JSON.parse(
+          Buffer.concat([
+            cipher.update(bytes.subarray(12, -16)),
+            cipher.final(),
+          ]).toString(),
+        );
+      };
+      const [slot, receipt] = records.find(([k]) => k.startsWith(prefix));
+      const code = slot.slice(prefix.length);
+      const owner = merchant.ownerAddress.toLowerCase();
+      const identity = records.find(
+        ([k]) => k === merchantKey(merchant.orderKey),
+      )[1];
+      assert.equal(
+        decodeV1("mintshade.receipts.v1:56:" + owner + ":" + code, receipt)
+          .code,
+        code,
+      );
+      assert(decodeV1("mintshade.merchant.v1:56:" + owner, identity).pk);
+      assert(!records.some(([k]) => k.includes(owner)));
+      console.log("PASS v1 receipt and merchant backup compatibility");
+    }
     if (file) await capture(m, "merchant-order");
     assert(!decodeURIComponent(link).includes("Canary"));
     const p = await page(true);

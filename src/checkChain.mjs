@@ -1,14 +1,12 @@
-import { createPublicClient, http, parseAbi } from "viem";
+import { bscTransport } from "./bscRpc.mjs";
+import { createPublicClient, parseAbi } from "viem";
 import { bsc } from "viem/chains";
 export const vault = "0x0Eb42804BF897662aF851370eaeAdcDBEC1b97ed";
 /** Check only synthetic deposit proofs here. No signing or state changes. */
 export async function checkChain({ pA, pB, pC, pubSignals }, rpc) {
   const client = createPublicClient({
     chain: bsc,
-    transport: http(rpc || "https://bsc-rpc.publicnode.com", {
-      retryCount: 1,
-      timeout: 20000,
-    }),
+    transport: bscTransport(rpc),
   });
   const chainId = await client.getChainId();
   if (chainId !== 56) throw Error("Expected BNB Smart Chain.");

@@ -381,6 +381,7 @@ export default function Live({
   }
   const [expanded, expand] = useState(false);
   const [progress, lastSync] = useState("");
+  const [readFailed, setReadFailed] = useState(false);
   const submitting = useRef(false);
   useEffect(() => {
     if (error)
@@ -435,7 +436,16 @@ export default function Live({
   async function refresh(a: Account, sync = false) {
     await a.check();
     if (sync) {
-      await a.session.discoverNotes();
+      try {
+        await a.session.discoverNotes();
+      } catch {
+        lastSync("");
+        syncAt(undefined);
+        setReadFailed(true);
+        throw Error(
+          "Could not sync private notes. Check your connection and retry before spending.",
+        );
+      }
       lastSync(new Date().toLocaleTimeString());
       syncAt(Date.now());
     }
@@ -447,7 +457,15 @@ export default function Live({
         (x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0),
       ),
     );
-    registered((await a.session.prepareRegisterKeystore()).alreadyRegistered);
+    try {
+      registered((await a.session.prepareRegisterKeystore()).alreadyRegistered);
+      if (sync) setReadFailed(false);
+    } catch {
+      registered(undefined);
+      setReadFailed(true);
+      lastSync("");
+      syncAt(undefined);
+    }
   }
   async function connect(provider?: EIP1193Provider) {
     if (!provider)
@@ -905,6 +923,20 @@ export default function Live({
                     </button>
                   )}
                 </div>
+                {readFailed && (
+                  <div className="note stack" role="alert">
+                    BNB Chain data unavailable. Local notes may be out of date.
+                    Check your connection and sync before spending.
+                    <button
+                      disabled={!!busy}
+                      onClick={() =>
+                        task("Syncing notes", () => refresh(account, true))
+                      }
+                    >
+                      Retry sync
+                    </button>
+                  </div>
+                )}
                 {(!merchantView || expanded) && (
                   <>
                     <CopyBox value={account.ownerAddress} />
@@ -937,13 +969,25 @@ export default function Live({
                             value={
                               masked
                                 ? "••••"
-                                : format(amounts.reduce((a, b) => a + b, 0n))
+                                : readFailed
+                                  ? "Unavailable"
+                                  : !progress && !amounts.length
+                                    ? "Sync to check"
+                                    : format(
+                                        amounts.reduce((a, b) => a + b, 0n),
+                                      )
                             }
                           />
                           <Line
                             label="Single-payment limit before fees"
                             value={
-                              masked ? "••••" : format(largest) + " " + name
+                              masked
+                                ? "••••"
+                                : readFailed
+                                  ? "Unavailable"
+                                  : !progress && !amounts.length
+                                    ? "Sync to check"
+                                    : format(largest) + " " + name
                             }
                           />
                         </div>
@@ -1403,6 +1447,7 @@ export default function Live({
                         disabled={
                           !!busy ||
                           !amount ||
+                          (readFailed && mode !== "Request") ||
                           !!(pricedInvoice && !readyQuote) ||
                           (mode === "Pay" && !reg)
                         }

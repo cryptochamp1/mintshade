@@ -12,6 +12,7 @@ The project includes the application and reproducible tests. Use a disposable br
 | `node tests/private-flow.mjs` | Two Chromium sessions, valid and invalid receipts, file and manual delivery, recurring billing, product reuse, refund and payroll checks, reports, reserve planning and recovery | Real SDK proofs with test notes, simulated chain and relay |
 | `node tests/copilot-ui.mjs` | Local draft creation, privacy checks, mobile layouts, team roles, publication and revocation | Browser LanguageModel mocked where present |
 | `node tests/production.mjs` | Built assets and local API, browser wallet request and deposit proof, protected links, demo commerce, mobile checks | Disposable signer, intercepted RPC and local Chromium |
+| `CHECK_BNB_LOGIN=1 VITE_LIVE_ONLY=1 node tests/production.mjs wallet` | Browser keystore reads on BNB Chain and sign-out against a wallet-first build | Temporary signer, no transaction. Use a public RPC and a disposable profile. |
 | `npm run verify:relay` | Public signed transfer and withdrawal fee quotes checked against the configured deployment | Quotes only |
 | `npm run verify:invoice` | PPRouter price, SDK transfer proof and a read-only call to the active BNB verifier | No pool membership or funded settlement. See [recorded result](verification.json). |
 | `npm run android` | Debug APK, signing verification and bundled assets | No installation or physical device test |

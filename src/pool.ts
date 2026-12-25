@@ -1,3 +1,9 @@
+import { bscTransport, defaultRpc } from "./bscRpc.mjs";
+import {
+  checkSigner,
+  migrateWalletStorage,
+  sdkRecord,
+} from "./walletStorage.ts";
 import { checkChain, vault } from "./checkChain.mjs";
 import {
   APP_IDENTIFIER,
@@ -7,12 +13,12 @@ import {
   EvmPoolSession,
   CryptoService,
   LocalStorageService,
+  ViemRPCInteractor,
   PoolSessionBuilder,
   type PaymentRequest,
 } from "@0xbow/privacy-pools-v2-sdk";
 import {
   createPublicClient,
-  http,
   decodeFunctionData,
   decodeAbiParameters,
   parseEventLogs,
@@ -60,7 +66,7 @@ export {
   tokens,
   usdt,
 } from "./paymentTerms.ts";
-const rpcUrl = import.meta.env.VITE_BSC_RPC || "https://bsc-rpc.publicnode.com";
+const rpcUrl = import.meta.env.VITE_BSC_RPC || defaultRpc;
 export async function quoteInvoice(usdt: string) {
   return priceAtBlock(usdt, rpcUrl);
 }
@@ -143,26 +149,28 @@ export async function unlock(provider: EIP1193Provider) {
   )
     throw Error("The signature did not match your wallet.");
   // Reject non-repeatable key derivation before accepting first deposits.
-  const signerCheck = "mintshade.signer:" + ownerAddress.toLowerCase();
-  const signatureId = keccak256(signature);
-  if (!localStorage.getItem(signerCheck)) {
-    const repeat = await wallet.signTypedData(typed);
-    if (repeat !== signature)
-      throw Error(
-        "This wallet did not return a repeatable signature. Use a compatible signer.",
-      );
-    localStorage.setItem(signerCheck, signatureId);
-  } else if (localStorage.getItem(signerCheck) !== signatureId)
-    throw Error(
-      "Wallet signature differs from the previous session. Use the original signer.",
-    );
+  await checkSigner(
+    localStorage,
+    ownerAddress,
+    keccak256(signature),
+    async () => (await wallet.signTypedData(typed)) === signature,
+  );
   const keys = new CryptoService().deriveKeysFromSignature({
     signature,
     signerAddress: ownerAddress,
     addressHash,
     revocableKeyIndex: "0x0",
   });
-  const prefix = "mintshade:v2:56:" + ownerAddress.toLowerCase() + ":";
+  const orderKey = keccak256(
+    toHex("mintshade-orders-1:" + keys.viewingPrivateKey),
+  );
+  const prefix = migrateWalletStorage(localStorage, ownerAddress, orderKey);
+  const local = new LocalStorageService({ prefix });
+  const publicClient = createPublicClient({
+    chain: bsc,
+    transport: bscTransport(rpcUrl),
+  });
+
   const session = await PoolSessionBuilder.fromConfig({
     chainId: 56,
     ownerAddress,
@@ -174,8 +182,23 @@ export async function unlock(provider: EIP1193Provider) {
     relayers: [relayer],
     walletInteractor: { type: "EIP1193", provider },
   })
+    .withRpcInteractor(
+      new ViemRPCInteractor({
+        // The SDK pins viem 2.45. Its Chain type differs from the app's viem
+        // 2.57 type. Both use the same public RPC read methods.
+        publicClient: publicClient as unknown as ConstructorParameters<
+          typeof ViemRPCInteractor
+        >[0]["publicClient"],
+        minFromBlock: 119401440n,
+      }),
+    )
     .withEncryptedStorage({
-      inner: new LocalStorageService({ prefix }),
+      inner: {
+        get: <T>(key: string) => local.get<T>(sdkRecord(key)),
+        set: <T>(key: string, value: T) => local.set(sdkRecord(key), value),
+        delete: (key: string) => local.delete(sdkRecord(key)),
+        clear: () => local.clear(),
+      },
       passphrase: keys.viewingPrivateKey,
     })
     .withCircuitArtifacts(circuits)
@@ -257,7 +280,7 @@ export async function unlock(provider: EIP1193Provider) {
           // The prepared yield transaction targets the router, not the pool entrypoint.
           const reader = createPublicClient({
             chain: bsc,
-            transport: http(rpcUrl),
+            transport: bscTransport(rpcUrl),
           });
           validateYieldDeposit(plan, value);
           for (const approval of plan.approvalTxs) {
@@ -431,7 +454,7 @@ export async function unlock(provider: EIP1193Provider) {
         throw Error("Unexpected redemption route or share amount.");
       const reader = createPublicClient({
         chain: bsc,
-        transport: http(rpcUrl),
+        transport: bscTransport(rpcUrl),
       });
       const sendTx = { to: tx.to, data: tx.data, value: 0n };
       await reader.call({ ...sendTx, account: ownerAddress });
@@ -562,9 +585,6 @@ export async function unlock(provider: EIP1193Provider) {
     }
     throw Error("Unsupported operation.");
   }
-  const orderKey = keccak256(
-    toHex("mintshade-orders-1:" + keys.viewingPrivateKey),
-  );
   return { ownerAddress, session, prepare, check, orderKey };
 }
 export type Account = Awaited<ReturnType<typeof unlock>>;

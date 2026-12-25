@@ -1,3 +1,4 @@
+import { bscTransport } from "./bscRpc.mjs";
 import {
   PP_ROUTER_ABI,
   PP_ROUTER_DEPOSIT_ABI,
@@ -7,7 +8,6 @@ import {
   createPublicClient,
   decodeFunctionData,
   formatUnits,
-  http,
   parseAbi,
   parseEventLogs,
   type Hex,
@@ -20,7 +20,7 @@ import { invoiceShares, router, share, units, usdt } from "./paymentTerms.ts";
 async function currentBnbBlock(rpcUrl: string) {
   const reader = createPublicClient({
     chain: bsc,
-    transport: http(rpcUrl, { retryCount: 1, timeout: 15_000 }),
+    transport: bscTransport(rpcUrl),
   });
   const [network, header] = await Promise.all([
     reader.getChainId(),

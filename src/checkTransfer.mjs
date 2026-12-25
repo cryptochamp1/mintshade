@@ -1,7 +1,7 @@
+import { bscTransport } from "./bscRpc.mjs";
 import {
   createPublicClient,
   encodeAbiParameters,
-  http,
   keccak256,
   parseAbi,
   toFunctionSelector,
@@ -18,10 +18,7 @@ export async function checkTransfer({ pA, pB, pC, pubSignals }, rpc) {
     throw Error("Expected nine transact_1x2 public inputs.");
   const reader = createPublicClient({
     chain: bsc,
-    transport: http(rpc || "https://bsc-rpc.publicnode.com", {
-      retryCount: 1,
-      timeout: 20000,
-    }),
+    transport: bscTransport(rpc),
   });
   const chainId = await reader.getChainId();
   if (chainId !== 56) throw Error("Expected BNB Smart Chain.");

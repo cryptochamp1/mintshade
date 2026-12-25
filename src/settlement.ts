@@ -1,7 +1,8 @@
+import { bscTransport } from "./bscRpc.mjs";
+import { receiptsPrefix, merchantKey } from "./walletStorage.ts";
 import {
   createPublicClient,
   formatUnits,
-  http,
   parseAbi,
   parseEventLogs,
   parseUnits,
@@ -109,9 +110,13 @@ async function open<T>(key: string, scope: string, value: string): Promise<T> {
   );
   return JSON.parse(new TextDecoder().decode(plain));
 }
-const prefix = (a: Account) =>
-  "mintshade.receipts.v1:56:" + a.ownerAddress.toLowerCase() + ":";
-const identityKey = (a: Account) =>
+const prefix = (a: Account) => receiptsPrefix(a.orderKey);
+const identityKey = (a: Account) => merchantKey(a.orderKey);
+// These scopes are part of the v1 ciphertext format, including offline
+// backups. Keep them independent of the browser storage keys.
+const receiptScope = (a: Account, code: string) =>
+  "mintshade.receipts.v1:56:" + a.ownerAddress.toLowerCase() + ":" + code;
+const identityScope = (a: Account) =>
   "mintshade.merchant.v1:56:" + a.ownerAddress.toLowerCase();
 function sealedOrders(a: Account) {
   const start = prefix(a);
@@ -130,7 +135,7 @@ export async function saveSale(a: Account, sale: Sale) {
     sale.attachment = await putAsset(a.orderKey, file);
     sale.invoice = { ...sale.invoice, offer };
   }
-  const encrypted = await seal(a.orderKey, key, sale);
+  const encrypted = await seal(a.orderKey, receiptScope(a, sale.code), sale);
   try {
     localStorage.setItem(key, encrypted);
   } catch {
@@ -144,7 +149,7 @@ export async function loadSales(a: Account): Promise<Sale[]> {
     sealedOrders(a).map(async (row) => {
       const sale = await open<Sale>(
         a.orderKey,
-        prefix(a) + row.code,
+        receiptScope(a, row.code),
         row.encrypted,
       );
       if (sale.invoice?.offer.file) await saveSale(a, sale); // migrate legacy data URLs
@@ -186,12 +191,16 @@ async function decodeBackup(
   if (!manifest.account || !Array.isArray(manifest.orders) || !manifest.files)
     throw Error("Incomplete backup.");
   const identity = manifest.identity
-    ? await open<{ pk: string }>(a.orderKey, identityKey(a), manifest.identity)
+    ? await open<{ pk: string }>(
+        a.orderKey,
+        identityScope(a),
+        manifest.identity,
+      )
     : undefined;
   for (const row of manifest.orders) {
     const sale = await open<Sale>(
       a.orderKey,
-      prefix(a) + row.code,
+      receiptScope(a, row.code),
       row.encrypted,
     );
     const current = parseLink(sale.fragment);
@@ -279,7 +288,7 @@ export async function restoreBackup(
         ? { ...data, files: {} }
         : { account: data, orders: [], files: {} };
   for (const { code, encrypted } of manifest.orders) {
-    const sale = await open<Sale>(a.orderKey, prefix(a) + code, encrypted);
+    const sale = await open<Sale>(a.orderKey, receiptScope(a, code), encrypted);
     if (sale.code !== code || !/^[a-f0-9]{32}$/.test(code))
       throw Error("Order does not match wallet.");
   }
@@ -319,7 +328,7 @@ async function signInvoice(
     const pk = base64(
       new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)),
     );
-    saved = await seal(a.orderKey, key, {
+    saved = await seal(a.orderKey, identityScope(a), {
       pk,
       sk: await crypto.subtle.exportKey("jwk", pair.privateKey),
     });
@@ -327,7 +336,7 @@ async function signInvoice(
   }
   const { pk, sk } = await open<{ pk: string; sk: JsonWebKey }>(
     a.orderKey,
-    key,
+    identityScope(a),
     saved,
   );
   const privateKey = await crypto.subtle.importKey(
@@ -711,9 +720,7 @@ const events = parseAbi([
 ]);
 const chain = createPublicClient({
   chain: bsc,
-  transport: http(
-    import.meta.env.VITE_BSC_RPC || "https://bsc-rpc.publicnode.com",
-  ),
+  transport: bscTransport(import.meta.env.VITE_BSC_RPC),
 });
 const equal = (x: string, y: string) => BigInt(x) === BigInt(y);
 // A checkout uses exactly one input note, one request slot and one recipient output.

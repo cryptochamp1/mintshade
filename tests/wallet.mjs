@@ -1,6 +1,10 @@
+import { defaultRpc, backupRpc } from "../src/bscRpc.mjs";
 import { chromium } from "playwright";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import assert from "node:assert/strict";
+const networkCheck = process.env.CHECK_BNB_LOGIN === "1";
+let primaryCalls = 0,
+  backupCalls = 0;
 const signer = privateKeyToAccount(generatePrivateKey());
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || "/usr/bin/chromium",
@@ -24,7 +28,41 @@ try {
   await p.addInitScript(() => {
     window.ethereum = { request: window.stub };
   });
-  await p.route("https://**", (r) => {
+  const responses = [];
+  const origin = new URL(process.env.BASE_URL || "http://localhost:3000")
+    .origin;
+  p.on("response", (r) => {
+    if (
+      [defaultRpc, backupRpc].some((endpoint) =>
+        r.url().startsWith(endpoint),
+      ) &&
+      r.request().method() === "POST"
+    )
+      responses.push(r.status());
+  });
+  await p.route(/^https:\/\//, (r) => {
+    const request = r.request();
+    const url = request.url();
+    if (new URL(url).origin === origin && request.method() === "GET")
+      return r.continue();
+    if (
+      networkCheck &&
+      [defaultRpc, backupRpc].some((endpoint) => url.startsWith(endpoint))
+    ) {
+      if (request.method() === "OPTIONS") return r.continue();
+      if (
+        [
+          "eth_chainId",
+          "eth_getCode",
+          "eth_getLogs",
+          "eth_call",
+          "eth_blockNumber",
+          "eth_getBlockByNumber",
+        ].includes(request.postDataJSON()?.method)
+      )
+        return r.continue();
+      return r.abort();
+    }
     if (r.request().url() === "https://api-v2.0xbow.io/public-key")
       return r.fulfill({
         json: {
@@ -32,10 +70,15 @@ try {
             "0x3f651e2321b9b78c3690064b025b610942cbf755e28d44726378cf853cfd8f34",
         },
       });
+    if (r.request().url().startsWith(defaultRpc)) {
+      primaryCalls++;
+      return r.fulfill({ status: 403, body: "Provider unavailable" });
+    }
     if (
       r.request().method() === "POST" &&
-      r.request().url().includes("bsc-rpc")
+      r.request().url().startsWith(backupRpc)
     ) {
+      backupCalls++;
       const { id } = r.request().postDataJSON();
       return r.fulfill({
         json: {
@@ -69,58 +112,104 @@ try {
   await click("Connect browser wallet");
   await p.locator(".live .tabs, .error").first().waitFor();
   console.log("Connected", (await p.locator("body").innerText()).slice(0, 510));
-  if (process.env.VITE_LIVE_ONLY === "1") await click("Deposit");
-  await p.getByPlaceholder("0.00").fill("0.02");
-  await click("Review deposit");
-  await p.locator("dialog, .error").first().waitFor({ timeout: 85000 });
-  if (await p.locator(".error").count())
-    throw Error(await p.locator(".error").innerText());
-  console.log("SDK proof prepared, stopping before broadcast.");
-  await click("Close");
-  await click("Request");
-  await p.getByPlaceholder("0.00").fill("0.02");
-  await click("Create private payment request");
-  await p
-    .getByLabel("Order backup password")
-    .fill("One-time test password 902");
-  const backup = p.waitForEvent("download", { timeout: 90000 });
-  await click("Back up & share");
-  assert.match((await backup).suggestedFilename(), /mintshade-sealed/);
-  await p.waitForFunction(
-    () =>
-      document.querySelector(".sale .copy") || document.querySelector(".error"),
-  );
-  if (await p.locator(".error").count())
-    throw Error(await p.locator(".error").innerText());
-  const link = await p.locator(".copy input").last().inputValue();
-  const request = JSON.parse(
-    Buffer.from(link.split("#pay/")[1].split("?")[0], "base64url").toString(),
-  );
-  assert.equal(BigInt(request.amount), 20000000000000000n);
-  assert.deepEqual(Object.keys(request).sort(), [
-    "amount",
-    "expiresAt",
-    "noteAddressHashes",
-    "paymentId",
-    "paymentPubKey",
-    "tag",
-    "tokenId",
-  ]);
-  assert.ok(BigInt(request.expiresAt) > BigInt(Date.now()));
-  console.log("Request matched, no recovery keys in link");
-  await click("Lock & exit");
-  if (process.env.VITE_LIVE_ONLY !== "1") {
-    await click("Connect wallet");
-    await click("Continue to live wallet");
+  if (networkCheck) {
+    await p
+      .locator(".wallet-nav")
+      .getByRole("button", { name: "Deposit", exact: true })
+      .click();
+    await p
+      .getByText("Registration required", { exact: true })
+      .first()
+      .waitFor({ timeout: 45000 });
+    assert((await p.getByText("Sync to check", { exact: true }).count()) > 0);
+    assert(
+      responses.some((n) => n === 200),
+      "No successful browser RPC reads",
+    );
+    console.log("PASS browser keystore check and unsynced balance", responses);
+    await click("Lock & exit");
+    assert.equal(
+      await p.evaluate(
+        (address) =>
+          Object.keys(localStorage).some((k) =>
+            k.toLowerCase().includes(address),
+          ),
+        signer.address.toLowerCase(),
+      ),
+      false,
+    );
+  } else {
+    if (process.env.VITE_LIVE_ONLY === "1") await click("Deposit");
+    await p.getByPlaceholder("0.00").fill("0.02");
+    await click("Review deposit");
+    await p.locator("dialog, .error").first().waitFor({ timeout: 85000 });
+    if (await p.locator(".error").count())
+      throw Error(await p.locator(".error").innerText());
+    console.log("SDK proof prepared, stopping before broadcast.");
+    await click("Close");
+    await click("Request");
+    await p.getByPlaceholder("0.00").fill("0.02");
+    await click("Create private payment request");
+    await p
+      .getByLabel("Order backup password")
+      .fill("One-time test password 902");
+    const backup = p.waitForEvent("download", { timeout: 90000 });
+    await click("Back up & share");
+    assert.match((await backup).suggestedFilename(), /mintshade-sealed/);
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".sale .copy") ||
+        document.querySelector(".error"),
+    );
+    if (await p.locator(".error").count())
+      throw Error(await p.locator(".error").innerText());
+    const link = await p.locator(".copy input").last().inputValue();
+    const request = JSON.parse(
+      Buffer.from(link.split("#pay/")[1].split("?")[0], "base64url").toString(),
+    );
+    assert.equal(BigInt(request.amount), 20000000000000000n);
+    assert.deepEqual(Object.keys(request).sort(), [
+      "amount",
+      "expiresAt",
+      "noteAddressHashes",
+      "paymentId",
+      "paymentPubKey",
+      "tag",
+      "tokenId",
+    ]);
+    assert.ok(BigInt(request.expiresAt) > BigInt(Date.now()));
+    console.log("Request matched, no recovery keys in link");
+    assert(primaryCalls > 0 && backupCalls > 0);
+    await click("Lock & exit");
+    const addressVisible = await p.evaluate(
+      (address) =>
+        Object.keys(localStorage).some(
+          (key) =>
+            key.startsWith("mintshade.signer:") ||
+            key.toLowerCase().includes(address),
+        ),
+      signer.address.toLowerCase(),
+    );
+    assert.equal(
+      addressVisible,
+      false,
+      "Wallet address exposed in storage key",
+    );
+    console.log("PASS RPC 403 recovery and wallet storage key privacy");
+    if (process.env.VITE_LIVE_ONLY !== "1") {
+      await click("Connect wallet");
+      await click("Continue to live wallet");
+    }
+    await click("Connect browser wallet");
+    await click("Orders");
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".sale .copy") ||
+        document.querySelector(".error"),
+    );
+    assert.equal(await p.locator(".copy input").last().inputValue(), link);
+    console.log("Encrypted request recovered");
   }
-  await click("Connect browser wallet");
-  await click("Orders");
-  await p.waitForFunction(
-    () =>
-      document.querySelector(".sale .copy") || document.querySelector(".error"),
-  );
-  assert.equal(await p.locator(".copy input").last().inputValue(), link);
-  console.log("Encrypted request recovered");
 } finally {
   await browser.close();
 }
