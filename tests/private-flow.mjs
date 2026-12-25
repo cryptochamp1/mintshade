@@ -51,6 +51,10 @@ export async function unlock(){
   const session=new Proxy({},{get:(_,name)=>(...args)=>call(name,...args)});
   return {...await call("info"),session,check:async()=>{},
     prepare:async(mode,token,amount,destination,request)=>{
+      if(mode==="Earn" || mode==="Redeem"){
+        if(mode==="Redeem" && (amount!=="50" || token!=="ppUSDT" || destination.toLowerCase()!=="${buyer.ownerAddress.toLowerCase()}")) throw Error("Unexpected redemption parameters");
+        return {summary:"Isolated "+mode+" preview for "+amount,send:()=>{throw Error("Yield broadcasts disabled")}};
+      }
       if(mode==="Send")return {summary:amount+" "+token+" to "+destination,send:()=>call("payout",amount,token,destination)}
       if(mode!=="Pay"||token!=="ppUSDT"||amount!=="${quote.shares}")throw Error("Incorrect checkout");
       await call("prove",request); return {summary:amount+" ppUSDT · synthetic input, 0.025 ppUSDT test relay fee",send:()=>call("relay",request)}
@@ -339,6 +343,7 @@ try {
           });
           return txHash;
         }
+        if (name === "discoverNotes" && isBuyer) return;
         if (name === "discoverNotes") {
           await seller.discovery.discoverNotes({ fromBlock: "0x0" });
           return;
@@ -437,6 +442,27 @@ try {
     await click(p, "Confirm on BNB Chain");
     await wait(p, "Registered");
     assert.equal(attempts, count);
+    if (file && !verifyBNB) {
+      await click(p, "Earn");
+      await p.getByLabel("Amount · USDT").fill("25");
+      await click(p, "Review deposit");
+      await wait(p, "Isolated Earn preview for 25");
+      await click(p, "Close");
+      await click(p, "Redeem to USDT");
+      await click(p, "Sync notes");
+      await click(p, "My wallet");
+      await click(p, "Max");
+      assert.equal(await p.getByLabel("Amount · ppUSDT").inputValue(), "50");
+      await click(p, "Review public redemption");
+      await wait(p, "Isolated Redeem preview for 50");
+      await wait(p, "Your wallet, the recipient and payout will be public.");
+      await click(p, "Close");
+      assert.equal(attempts, count);
+      await click(p, "Pay");
+      console.log(
+        "PASS isolated Earn previews, max and return to buyer checkout",
+      );
+    }
     await click(p, "Review pay");
     await p.locator("dialog").waitFor({ timeout: 90000 });
     if (file) await capture(p, "confirm-payment");

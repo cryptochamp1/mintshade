@@ -241,7 +241,7 @@ const help: Partial<Record<Intent, Advice>> = {
   },
   yield: {
     heading: "Understand yield-bearing shares",
-    body: "An Earn deposit uses public USDT and mints shielded ppUSDT shares. The underlying Aave v3 market rate changes. Check the share value, available liquidity, fees and protocol risk before depositing.",
+    body: "In Earn, Add USDT converts public USDT to shielded ppUSDT shares. Received ppUSDT already earns variable yield. Redeem to USDT makes your wallet, recipient and payout public. The underlying Aave v3 market rate changes. Check the share value, available liquidity, fees and protocol risk before depositing.",
     page: "Earn",
   },
   conversion: {

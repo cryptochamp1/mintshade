@@ -27,7 +27,8 @@ import {
 import { Logo, Field, Line, CopyBox, Modal } from "./ui";
 import { hosted, id } from "./model";
 import { readAsset } from "./orderStorage";
-import { Business, desk, Rate } from "./MerchantDesk";
+import { Business, desk } from "./MerchantDesk";
+import { Earn } from "./Earn";
 import {
   readBook,
   changeBook,
@@ -186,6 +187,7 @@ export default function Live({
     [asset, pick] = useState<keyof typeof tokens>("BNB");
   const [plan, review] = useState<{
       action: string;
+      yieldDeadline?: number;
       paymentId?: string;
       relayDeadline?: number;
       summary: string;
@@ -346,6 +348,7 @@ export default function Live({
           Settings: "Recovery",
         } as Record<string, string>
       )[next] || next;
+    if (target === "Withdraw") pick("BNB");
     tab([...modes, ...desk, "Pay"].includes(target) ? target : "Business");
     if (target !== "Payroll") refundFor(undefined);
     if (target !== "Recovery") {
@@ -573,6 +576,7 @@ export default function Live({
     review({
       ...prepared,
       action: mode,
+      yieldDeadline: earning ? Date.now() + 120_000 : undefined,
       paymentId: mode === "Pay" ? request?.paymentId : undefined,
     });
   }
@@ -629,6 +633,11 @@ export default function Live({
   async function confirmPlan() {
     if (!plan || !account) return;
     await account.check();
+    if (
+      plan.yieldDeadline &&
+      (plan.action !== mode || Date.now() >= plan.yieldDeadline)
+    )
+      throw Error("Review a fresh Earn quote before confirming.");
     if (plan.action === "Pay") {
       if (
         !link ||
@@ -716,10 +725,12 @@ export default function Live({
     onToggleMask: () => mask(!masked),
   };
   const standalone = !account && !payment && !invoice;
+  const earning = mode === "Earn" || mode === "Redeem";
+  const walletMode = earning ? "Earn" : mode;
   const walletPage =
     !pricedInvoice &&
-    (walletItems.some(([key]) => mode === key) || mode === "Pay");
-  const showBalances = expanded || walletPage;
+    (walletItems.some(([key]) => walletMode === key) || mode === "Pay");
+  const showBalances = expanded || (walletPage && !earning);
   const exitButton =
     pilot && !account && !payment ? (
       <button
@@ -917,6 +928,28 @@ export default function Live({
     </div>
   );
   if (standalone) return <Welcome action={exitButton}>{signin}</Welcome>;
+  const registerButton = account && reg === false && (
+    <button
+      disabled={!!busy}
+      onClick={() =>
+        review({
+          action: "Register",
+          summary:
+            "Complete BNB Chain registration with up to two public transactions. Gas applies. This does not pay a request.",
+          send: async () => {
+            const receipts = await account.session.registerKeystore();
+            if (receipts.some((r) => !r.status))
+              throw Error(
+                "Registration incomplete. Sync and retry the missing step.",
+              );
+            return receipts.at(-1)?.txHash ?? "";
+          },
+        })
+      }
+    >
+      Register wallet
+    </button>
+  );
   const content = (
     <>
       {messages}
@@ -965,11 +998,13 @@ export default function Live({
               <div
                 className={
                   "desk-layout" +
-                  (walletPage
-                    ? " with-funds"
-                    : pricedInvoice
-                      ? " invoice-review"
-                      : "")
+                  (earning
+                    ? " earning-layout"
+                    : walletPage
+                      ? " with-funds"
+                      : pricedInvoice
+                        ? " invoice-review"
+                        : "")
                 }
               >
                 {showBalances && (
@@ -1062,36 +1097,18 @@ export default function Live({
                         <RefreshCw />
                         Sync notes
                       </button>
-                      {reg === false && (
-                        <button
-                          disabled={!!busy}
-                          onClick={() =>
-                            review({
-                              action: "Register",
-                              summary:
-                                "Complete BNB Chain registration with up to two public transactions. Gas applies. This does not pay a request.",
-                              send: async () => {
-                                const receipts =
-                                  await account.session.registerKeystore();
-                                if (receipts.some((r) => !r.status))
-                                  throw Error(
-                                    "Registration incomplete. Sync and retry the missing step.",
-                                  );
-                                return receipts.at(-1)?.txHash ?? "";
-                              },
-                            })
-                          }
-                        >
-                          Register wallet
-                        </button>
-                      )}
+                      {!earning && registerButton}
                     </div>
                   </section>
                 )}
                 <section
                   className={
                     "panel stack action-panel" +
-                    (mode === "Business" ? " overview-body" : "")
+                    (earning
+                      ? " earn-body"
+                      : mode === "Business"
+                        ? " overview-body"
+                        : "")
                   }
                 >
                   {pricedInvoice && (
@@ -1112,13 +1129,35 @@ export default function Live({
                   )}
                   {(walletPage || payment) && (
                     <WalletActions
-                      mode={mode}
+                      mode={walletMode}
                       busy={!!busy}
                       go={go}
                       pay={!!request}
                     />
                   )}
-                  {mode === "Copilot" ? (
+                  {earning ? (
+                    <Earn
+                      redeem={mode === "Redeem"}
+                      go={go}
+                      busy={!!busy}
+                      masked={masked}
+                      address={account.ownerAddress}
+                      registered={reg}
+                      registerButton={registerButton}
+                      synced={synced}
+                      readFailed={readFailed}
+                      now={now}
+                      notes={notes}
+                      sync={() =>
+                        task("Syncing notes", () => refresh(account, true))
+                      }
+                      amount={input}
+                      change={change}
+                      recipient={recipient}
+                      to={to}
+                      onReview={() => task("Preparing operation", prepare)}
+                    />
+                  ) : mode === "Copilot" ? (
                     <Copilot {...insights} />
                   ) : mode === "Privacy Center" ? (
                     <PrivacyCenter {...insights} />
@@ -1333,12 +1372,9 @@ export default function Live({
                             {
                               Deposit:
                                 "A BNB deposit is public. Its sender and amount are visible. Minimum 0.02 BNB. Gas applies.",
-                              Earn: "Deposit public USDT for shielded ppUSDT shares through Aave v3. Rates vary. Protocol and liquidity risks apply. Minimum 10 shares.",
                               Request:
                                 "Share privately. A request discloses its asset, amount and matching tag. Back up your account before sharing.",
                               Pay: "Verify the request with the intended merchant before sending. A relayed transfer needs an active shielded note.",
-                              Redeem:
-                                "Redeem ppUSDT shares for public USDT. The sender, recipient and amount are public. Requires BNB for gas.",
                               Withdraw:
                                 "The recipient and amount will be public. Withdrawing ppUSDT delivers shares.",
                               Swap: "Swap shielded BNB into public USDT through the relayer. Recipient and output are visible.",
@@ -1347,9 +1383,6 @@ export default function Live({
                           )[mode]
                         }
                       </p>
-                      {mode === "Earn" && (
-                        <Rate balance={shares} hide={masked} />
-                      )}
                       {mode === "Request" && !invoice && (
                         <div className="buttons">
                           <button
@@ -1473,19 +1506,34 @@ export default function Live({
                         ["Send", "Request", "Withdraw"].includes(mode) && (
                           <Field name="Asset">
                             <select
+                              aria-label="Asset"
                               value={asset}
                               onChange={(e) => {
                                 pick(e.target.value as keyof typeof tokens);
                               }}
                             >
                               <option>BNB</option>
-                              <option>ppUSDT</option>
+                              <option value="ppUSDT">
+                                {mode === "Withdraw"
+                                  ? "ppUSDT shares · Advanced"
+                                  : "ppUSDT"}
+                              </option>
                             </select>
                           </Field>
                         )}
-                      {["Send", "Swap", "Withdraw", "Redeem"].includes(
-                        mode,
-                      ) && (
+                      {mode === "Withdraw" && asset === "ppUSDT" && (
+                        <div className="note stack">
+                          This sends ppUSDT shares to a public address. A wallet
+                          that accepts USDT may not accept shares.
+                          <button
+                            disabled={!!busy}
+                            onClick={() => go("Redeem")}
+                          >
+                            Redeem to USDT
+                          </button>
+                        </div>
+                      )}
+                      {["Send", "Swap", "Withdraw"].includes(mode) && (
                         <Field name="Recipient on BNB Chain">
                           <input
                             value={recipient}
@@ -1495,11 +1543,7 @@ export default function Live({
                         </Field>
                       )}
                       {!pricedInvoice && (
-                        <Field
-                          name={
-                            "Amount · " + (mode === "Earn" ? "USDT" : token)
-                          }
-                        >
+                        <Field name={"Amount · " + token}>
                           <input
                             value={amount}
                             disabled={mode === "Pay"}
@@ -1633,6 +1677,24 @@ export default function Live({
                     {link.title} · {link.code.slice(0, 8).toUpperCase()}
                   </h2>
                 )}
+                {plan.yieldDeadline && (
+                  <>
+                    <h2>
+                      {plan.action === "Earn" ? "Add USDT" : "Redeem to USDT"}
+                    </h2>
+                    <p>
+                      {plan.action === "Earn"
+                        ? "Your wallet, approvals and deposit are public. New shares must pass screening."
+                        : "Your wallet, the recipient and payout will be public."}
+                    </p>
+                    <small>
+                      {now >= plan.yieldDeadline
+                        ? "Quote expired. Close and review again."
+                        : "Confirm before " +
+                          new Date(plan.yieldDeadline).toLocaleTimeString()}
+                    </small>
+                  </>
+                )}
                 <p>{plan.summary}</p>
                 {plan.relayDeadline && (
                   <small>
@@ -1644,6 +1706,7 @@ export default function Live({
                 <strong>This spends real funds and cannot be reversed.</strong>
                 <button
                   className="primary"
+                  disabled={!!plan.yieldDeadline && now >= plan.yieldDeadline}
                   onClick={() => {
                     review(undefined);
                     task("Submitting transaction", confirmPlan);
@@ -1674,12 +1737,12 @@ export default function Live({
     );
   return (
     <Workspace
-      mode={mode}
+      mode={walletMode}
       busy={!!busy}
       go={go}
       lock={leave}
       details={() => {
-        if (walletPage) {
+        if (walletPage && !earning) {
           document
             .querySelector(".funding-panel")
             ?.scrollIntoView({ block: "nearest" });
@@ -1692,7 +1755,10 @@ export default function Live({
       address={account.ownerAddress}
       store={book?.store}
       due={dueCount}
-      toggle={() => mask(!masked)}
+      toggle={() => {
+        if (earning && !masked) reset();
+        mask(!masked);
+      }}
       masked={masked}
       invoice={!!pricedInvoice}
       sync={

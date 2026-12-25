@@ -1297,8 +1297,8 @@ function Treasury({ book, save, go, balance, hide }: Props) {
           transactions. Check individual note sizes and fees before spending.
         </p>
         <div className="buttons">
-          <button onClick={() => go("Earn")}>Deposit USDT</button>
-          <button onClick={() => go("Redeem")}>Redeem shares</button>
+          <button onClick={() => go("Earn")}>Add USDT</button>
+          <button onClick={() => go("Redeem")}>Redeem to USDT</button>
           <button onClick={() => go("Payroll")}>Payouts</button>
         </div>
       </div>

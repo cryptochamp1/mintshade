@@ -7,7 +7,6 @@ import {
   Building2,
   ChevronDown,
   CircleHelp,
-  Coins,
   Eye,
   EyeOff,
   HandCoins,
@@ -160,7 +159,6 @@ export const walletItems: Item[] = [
   ["Swap", ArrowLeftRight],
   ["Earn", TrendingUp],
   ["Withdraw", ArrowUpRight],
-  ["Redeem", Coins],
 ];
 export function WalletActions({
   mode,
@@ -175,15 +173,12 @@ export function WalletActions({
 }) {
   const actions: Item[] = pay
     ? [["Pay", WalletCards], ...walletItems]
-    : !mode
-      ? [...walletItems, ["Products", Package]]
-      : walletItems;
+    : walletItems;
   return (
     <nav className="tabs wallet-nav" aria-label="Wallet actions">
       {actions.map(([key, Icon]) => (
         <button
           key={key}
-          data-extra={key === "Products" || undefined}
           type="button"
           className={mode === key ? "selected" : ""}
           disabled={busy}
@@ -236,6 +231,7 @@ export function Workspace({
   const [more, open] = useState(false);
   const [compact, collapse] = useState(false);
   const wallet = !invoice && walletItems.some(([k]) => k === mode);
+  const inlineWallet = wallet && mode !== "Earn";
   const title = invoice ? "Private invoice" : labels[mode] || mode;
   const navigate = (k: string) => {
     open(false);
@@ -327,20 +323,20 @@ export function Workspace({
               className="address-button"
               disabled={busy}
               aria-label={
-                wallet
+                inlineWallet
                   ? "View connected wallet"
                   : expanded
                     ? "Close wallet details"
                     : "Show wallet details"
               }
-              aria-expanded={wallet ? undefined : expanded}
+              aria-expanded={inlineWallet ? undefined : expanded}
               onClick={details}
             >
               <span className="account-gem" />
               {masked
                 ? "Wallet"
                 : address.slice(0, 6) + "…" + address.slice(-4)}
-              {!wallet && <ChevronDown />}
+              {!inlineWallet && <ChevronDown />}
             </button>
           </div>
         </div>

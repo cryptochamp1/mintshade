@@ -32,3 +32,9 @@ Run `node tests/production.mjs release` after building. The browser test blocks 
 With a live-only build, run `VITE_LIVE_ONLY=1 CHECK_BNB_LOGIN=1 node tests/production.mjs wallet` for the read-only BNB check and recurring schedule smoke test. It uses an ephemeral signer, a synthetic customer and an isolated browser profile. It reviews a draft without issuing an invoice. Set `BASE_URL` to the production origin to repeat the checks on the deployed client.
 
 Add `CHECK_BNB_BACKUP=1` to the read-only wallet test to simulate primary RPC failure and exercise real backup contract calls, the yield quote and redemption form. This does not validate historical note discovery. The public providers restrict log ranges. Verify full sync with the intended RPC before funding.
+
+### Earn and wallet navigation
+
+The live wallet has six actions. Open **Earn** to add public USDT or redeem private ppUSDT. Confirm both Treasury entry points and the link on the advanced ppUSDT withdrawal form. Switching directions clears both inputs. An unsynced balance should say **Sync to check**, and masking should hide the balance and the note limit. Rates and before-fee estimates are informational. Never approve an operation during a read-only test.
+
+After a live-only build, use `VITE_LIVE_ONLY=1 CHECK_BNB_LOGIN=1 CHECK_TOUCH=1 CHECK_EMPTY_SYNC=1 node tests/production.mjs wallet` to exercise the responsive interface with touch emulation, rate reads and a disposable empty account. The optional sync flag allows public GET requests to the association set provider. Set `BASE_URL=https://mintshade.vercel.app` to check the deployed build. The browser signer rejects transaction methods. Use `npm run test:orders` for the fully isolated review dialogs, single-note limit and return to buyer checkout.

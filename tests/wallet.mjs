@@ -1,3 +1,4 @@
+import { checkEarn } from "./earn-ui.mjs";
 import { defaultRpc, backupRpc } from "../src/bscRpc.mjs";
 import { chromium } from "playwright";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
@@ -11,7 +12,16 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || "/usr/bin/chromium",
   args: ["--no-sandbox"],
 });
-const p = await browser.newPage();
+const touch = networkCheck && process.env.CHECK_TOUCH === "1";
+const sync = networkCheck && process.env.CHECK_EMPTY_SYNC === "1";
+const p = await browser.newPage(
+  touch
+    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+    : {},
+);
+const blocked = [];
+const errors = [];
+p.on("pageerror", (e) => errors.push(e.name));
 try {
   p.setDefaultTimeout(60000);
   p.on("pageerror", (e) => console.log(e.message, e.stack?.slice(0, 200)));
@@ -24,6 +34,7 @@ try {
       assert.equal(prompt.primaryType, "SecretDerivation");
       return signer.signTypedData(prompt);
     }
+    blocked.push(method);
     throw Error("Unsupported method " + method);
   });
   await p.addInitScript(() => {
@@ -44,6 +55,12 @@ try {
   await p.route(/^https:\/\//, (r) => {
     const request = r.request();
     const url = request.url();
+    if (
+      sync &&
+      new URL(url).origin === "https://api-v2.0xbow.io" &&
+      request.method() === "GET"
+    )
+      return r.continue();
     if (new URL(url).origin === origin && request.method() === "GET")
       return r.continue();
     if (
@@ -133,23 +150,10 @@ try {
       "No successful browser RPC reads",
     );
     console.log("PASS browser keystore check and unsynced balance", responses);
-    if (checkBackup) {
-      assert(primaryCalls > 0 && backupCalls > 0);
-      const action = (name) =>
-        p
-          .locator(".wallet-nav")
-          .getByRole("button", { name, exact: true })
-          .click();
-      await action("Earn");
-      await p.getByText("USDT per ppUSDT", { exact: true }).waitFor();
-      await p.getByText("Amount · USDT", { exact: true }).first().waitFor();
-      await action("Redeem");
-      await p.getByLabel("Recipient on BNB Chain").waitFor();
-      await p.getByText("Amount · ppUSDT", { exact: true }).first().waitFor();
-      console.log(
-        "PASS backup contract reads, yield quote and redemption fields",
-      );
-    }
+    if (checkBackup) assert(primaryCalls > 0 && backupCalls > 0);
+    await checkEarn(p, signer.address, { touch, sync });
+    assert.deepEqual(blocked, []);
+    assert.deepEqual(errors, []);
     // This disposable browser profile can only sign the derivation message.
     // The schedule stays in the encrypted browser book. No invoice is issued.
     await click("Customers");

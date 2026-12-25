@@ -1,3 +1,10 @@
+import {
+  earnPosition,
+  enteredAmount,
+  estimate,
+  display,
+} from "../src/earnPosition.ts";
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -447,4 +454,54 @@ test("yield deposit validates the actual cap and persists only its own PoolVault
       }),
     /did not confirm/,
   );
+});
+
+test("Earn separates active shares, single redemption limit and pending shares", () => {
+  const item = (
+    amount,
+    status = "ACTIVE",
+    tokenId = share,
+    isOwned = true,
+  ) => ({ status, tokenId, isOwned, value: toHex(units(amount)) });
+  const notes = [
+    item("60"),
+    item("40"),
+    item("8", "INACTIVE"),
+    item("1", "PENDING"),
+    item("50", "SPENT"),
+    item("68", "ACTIVE", native),
+    item("67", "ACTIVE", share, false),
+    item("100", "EXITED"),
+  ];
+  assert.deepEqual(earnPosition(notes), {
+    active: units("100"),
+    pending: units("9"),
+    largest: units("60"),
+  });
+  assert.equal(selectNote(notes, "ppUSDT", units("60")).value, notes[0].value);
+  assert.throws(
+    () => selectNote(notes, "ppUSDT", units("61")),
+    /split across notes/,
+  );
+});
+
+test("Earn previews use fixed-point values and reject invalid inputs and missing rates", () => {
+  const rate = units("1.006");
+  assert.equal(estimate(units("50"), rate, true), units("50.3"));
+  assert.equal(estimate(units("50.3"), rate, false), units("50"));
+  assert.equal(estimate(1n, 0n, true), undefined);
+  assert.equal(display(1n), "<0.0001");
+  assert.equal(
+    display(units("100000000000000000000.0289"), 2, 2),
+    "100,000,000,000,000,000,000.02",
+  );
+  for (const value of [
+    "",
+    "-1",
+    "0",
+    "1e10",
+    "1.0000000000000000001",
+    "Infinity",
+  ])
+    assert.equal(enteredAmount(value), 0n);
 });

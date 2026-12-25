@@ -1,0 +1,423 @@
+.live .earning-layout .earn-body {
+  border: 0;
+  background: none;
+  padding: 0;
+  box-shadow: none;
+}
+.studio .earning-layout .earn-body .wallet-nav {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 6px;
+}
+.live .earning-layout .wallet-nav button {
+  flex-direction: row;
+  min-height: 43px;
+  font-size: 13px;
+  gap: 7px;
+  border-radius: 10px;
+}
+.earn-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 1.04fr);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 18px 22px;
+}
+.earn-position {
+  min-width: 0;
+}
+.earn-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: white;
+  background:
+    radial-gradient(ellipse at 110% 25%, #158365, transparent 64%),
+    linear-gradient(118deg, #073d34, #005540);
+  border-radius: 20px;
+  padding: clamp(20px, 2.2vw, 32px);
+}
+.earn-hero .earn-waves {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  right: 0;
+  top: 0;
+  z-index: -1;
+  fill: none;
+  stroke: #89ffcd;
+  stroke-width: 0.8;
+  opacity: 0.4;
+  mask-image: linear-gradient(95deg, transparent 32%, #000 100%);
+}
+.earn-brand,
+.earn-apy,
+.earn-sync,
+.earn-row,
+.earn-amount,
+.earn-amount b,
+.earn-info summary,
+.earn-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.earn-brand {
+  font-weight: 650;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.earn-brand span:last-child {
+  margin-left: auto;
+  font-weight: 550;
+  font-size: 12px;
+  color: #edfff6;
+  background: #084a3da6;
+  border: 1px solid #ffffff42;
+  border-radius: 20px;
+  padding: 6px 12px;
+}
+.share-mark {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  background: #22a281;
+  color: #fff;
+}
+.share-mark.shielded {
+  background: #075f4c;
+  box-shadow:
+    0 0 0 2px #91eed0,
+    inset 0 0 0 2px #ffffff36;
+}
+.share-mark svg {
+  width: 85%;
+  height: 85%;
+}
+.earn-brand .share-mark {
+  width: 32px;
+  height: 32px;
+  margin: 2px;
+}
+.earn-worth {
+  display: grid;
+  gap: 7px;
+  margin: 32px 0;
+  color: #c2e8da;
+  font-size: 13px;
+}
+.earn-worth strong {
+  color: white;
+  font:
+    720 clamp(28px, 2.65vw, 42px)/1.17 "Manrope Variable",
+    sans-serif;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.earn-apy {
+  padding-top: 19px;
+  border-top: 1px solid #ffffff30;
+  font-size: 14px;
+}
+.earn-apy svg,
+.earn-apy strong {
+  color: #90ffc8;
+}
+.earn-apy strong {
+  font-size: 19px;
+  letter-spacing: -0.03em;
+  margin-left: auto;
+}
+.earn-sync,
+.earn-row {
+  justify-content: space-between;
+}
+.earn-sync {
+  padding: 18px 4px 0;
+  font-size: 14px;
+}
+.earn-sync span {
+  display: block;
+  font-size: 12px;
+  color: #526861;
+  margin-top: 4px;
+}
+.earn-sync button {
+  font-size: 13px;
+  padding-inline: 12px;
+}
+.earn-sync svg {
+  height: 16px;
+  width: 16px;
+}
+.earn-hint {
+  margin-top: 14px;
+  padding: 0 4px;
+  font-size: 13px;
+}
+.earn-grid .earn-info {
+  grid-column: 1;
+  padding: 17px 20px;
+  font-size: 14px;
+}
+.earn-info summary {
+  list-style: none;
+}
+.earn-info summary::-webkit-details-marker {
+  display: none;
+}
+.earn-info svg:first-child {
+  color: var(--green);
+}
+.earn-info svg:last-child {
+  margin-left: auto;
+}
+.earn-info[open] svg:last-child {
+  transform: rotate(180deg);
+}
+.earn-info p {
+  font-size: 13px;
+  margin: 12px 0 0;
+}
+.earn-info small {
+  margin-top: 10px;
+}
+.earn-grid .earn-form {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: clamp(18px, 2.1vw, 28px);
+  background: #fff;
+}
+.earn-switch {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 4px;
+  padding: 4px;
+  background: #eef3f1;
+  border-radius: 13px;
+}
+.earn-switch button {
+  font-size: 13px;
+  height: 42px;
+  font-weight: 600;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #50665e;
+  gap: 5px;
+}
+.earn-switch button[aria-pressed="true"] {
+  background: white;
+  color: #026347;
+  box-shadow: 0 1px 5px #163e3121;
+}
+.earn-switch svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.2;
+}
+.earn-entry {
+  border-radius: 14px;
+  border: 1px solid #dfe9e4;
+  background: #f8faf9;
+  padding: 14px 16px;
+}
+.earn-entry:focus-within {
+  border-color: #1e956d;
+  box-shadow: 0 0 0 3px #18a57015;
+}
+.earn-row {
+  font-size: 13px;
+  color: #526861;
+}
+.earn-row label {
+  color: var(--ink);
+  font-weight: 550;
+}
+.earn-row b {
+  color: var(--ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.earn-amount {
+  margin: 6px 0;
+}
+.earn-amount input:not([type="checkbox"]) {
+  width: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 29px;
+  font-weight: 610;
+  letter-spacing: -0.04em;
+}
+.earn-amount b {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 15px;
+  gap: 8px;
+}
+.earn-recipient textarea {
+  display: block;
+  font-family: ui-monospace, monospace;
+  padding: 10px 12px;
+  resize: vertical;
+  overflow-wrap: anywhere;
+  height: auto;
+  line-height: 1.4;
+  width: 100%;
+  margin-top: 6px;
+}
+.earn-quote {
+  display: grid;
+  gap: 11px;
+}
+.earn-refresh {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  font-size: 12px;
+}
+.earn-row button.link {
+  min-height: 26px;
+}
+.earn-notice {
+  align-items: flex-start;
+  border-radius: 12px;
+  padding: 14px;
+  background: #eef9f4;
+  font-size: 13px;
+  color: #096044;
+}
+.earn-notice.public-exit {
+  background: #fff6e7;
+  color: #884a08;
+}
+.earn-form .earn-notice p {
+  font-size: 12.5px;
+  color: inherit;
+  margin-top: 3px;
+}
+.earn-register {
+  display: grid;
+  gap: 10px;
+}
+.earn-register small {
+  text-align: center;
+}
+.earn-form .primary,
+.earn-register button {
+  min-height: 46px;
+  background: #007956;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.earn-form .primary:hover,
+.earn-register button:hover {
+  background: #005e44;
+}
+.earn-invalid {
+  font-size: 13px;
+  color: #ae2c21;
+}
+@media (max-width: 1020px) {
+  .earn-grid {
+    gap: 14px;
+  }
+  .live .earning-layout .wallet-nav button {
+    flex-direction: column;
+    font-size: 12px;
+  }
+}
+@media (min-width: 801px) and (max-width: 940px), (max-width: 700px) {
+  .earn-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .earn-grid .earn-form {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .earn-worth {
+    margin: 18px 0;
+  }
+  .earn-apy {
+    padding-top: 12px;
+  }
+  .earn-sync {
+    padding: 12px 2px 0;
+  }
+}
+@media (max-width: 540px) {
+  .studio .earning-layout .earn-body .wallet-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .live .earning-layout .wallet-nav button {
+    flex-direction: row;
+    gap: 5px;
+    min-height: 40px;
+  }
+  .earn-grid .earn-form {
+    padding: 14px;
+    gap: 14px;
+  }
+  .earn-switch button {
+    font-size: 12px;
+  }
+  .earn-entry {
+    padding: 12px;
+  }
+  .earn-row button.link {
+    min-height: 32px;
+  }
+  .earn-recipient textarea {
+    min-height: calc(4.2em + 22px);
+    font-size: 16px;
+  }
+  .earn-register button,
+  .earn-sync button {
+    min-height: 44px;
+  }
+  .earn-brand .share-mark {
+    width: 26px;
+    height: 26px;
+  }
+  .earn-brand {
+    font-size: 14px;
+  }
+}
+@media (max-width: 370px) {
+  .earn-switch svg {
+    display: none;
+  }
+  .earn-row {
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .earn-row,
+  .earn-sync {
+    font-size: 12px;
+  }
+  .earn-sync button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .earn-sync span {
+    font-size: 11px;
+  }
+}
+
+.earn-form :is(button, input, textarea) {
+  scroll-margin-block: 90px;
+}
