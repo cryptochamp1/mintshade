@@ -93,7 +93,21 @@ export function application({
         const stat =
           file.startsWith(root + sep) &&
           statSync(file, { throwIfNoEntry: false });
-        if (!stat || !stat.isFile()) return fail(404, "Unknown file");
+        if (!stat || !stat.isFile()) {
+          const missing = resolve(root, "404.html");
+          if (
+            !req.headers.accept?.includes("text/html") ||
+            !statSync(missing, { throwIfNoEntry: false })?.isFile()
+          )
+            return fail(404, "Unknown file");
+          res.writeHead(404, {
+            "Content-Type": types[".html"],
+            "Cache-Control": "no-store",
+          });
+          return res.end(
+            req.method === "HEAD" ? undefined : readFileSync(missing),
+          );
+        }
         res.writeHead(200, {
           "Content-Type": types[extname(file)] || "application/octet-stream",
           "Cache-Control": pathname.startsWith("/assets/")

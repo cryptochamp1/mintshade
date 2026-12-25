@@ -32,7 +32,9 @@ try {
     /./,
   );
   const tests = process.argv.slice(2);
-  for (const file of tests.length ? tests : ["flows", "wallet", "mobile"]) {
+  for (const file of tests.length
+    ? tests
+    : ["flows", "wallet", "mobile", "release"]) {
     const child = spawn(process.execPath, ["tests/" + file + ".mjs"], {
       stdio: "inherit",
       env: { ...process.env, BASE_URL: process.env.BASE_URL || base },

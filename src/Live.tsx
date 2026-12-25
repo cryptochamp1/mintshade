@@ -1,3 +1,4 @@
+import { loadBeforeUnlock } from "./loadBeforeUnlock";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   Wallet,
@@ -805,7 +806,7 @@ export default function Live({
               task(sent ? "Verifying code" : "Sending code", async () => {
                 if (!sent) {
                   login.current = await (
-                    await import("./privy")
+                    await loadBeforeUnlock("email", () => import("./privy"))
                   ).emailLogin(email.trim());
                   confirm(true);
                 } else {

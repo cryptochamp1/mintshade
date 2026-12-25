@@ -127,6 +127,41 @@ try {
       "No successful browser RPC reads",
     );
     console.log("PASS browser keystore check and unsynced balance", responses);
+    // This disposable browser profile can only sign the derivation message.
+    // The schedule stays in the encrypted browser book. No invoice is issued.
+    await click("Customers");
+    await p.getByLabel("Name or alias").fill("Example client");
+    await click("Save customer");
+    await p
+      .locator("summary")
+      .filter({ hasText: "Set up recurring invoice" })
+      .click();
+    await p.getByLabel("Recurring title").fill("Weekly services");
+    await p.getByLabel("Recurring price (USDT)").fill("25");
+    await p.getByLabel("Frequency").selectOption("Weekly");
+    await click("Save schedule");
+    await click("Pause");
+    await click("Resume");
+    await click("Review due invoice");
+    assert.equal(
+      await p.getByLabel("Payment for").inputValue(),
+      "Weekly services",
+    );
+    assert.equal(Number(await p.getByLabel("Amount (USDT)").inputValue()), 25);
+    await click("Close");
+    await click("Lock & exit");
+    await p.reload();
+    await click("Connect browser wallet");
+    await click("Customers");
+    await p.getByRole("button", { name: "Review due invoice" }).waitFor();
+    assert(
+      !(await p.evaluate(() =>
+        JSON.stringify(localStorage).includes("Weekly services"),
+      )),
+    );
+    console.log(
+      "PASS recurring invoice creation, pause/resume, draft and encrypted persistence",
+    );
     await click("Lock & exit");
     assert.equal(
       await p.evaluate(

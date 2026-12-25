@@ -83,7 +83,29 @@ import {
   type Composition,
 } from "./commerce";
 import "./style.css";
-const Live = lazy(() => import("./Live"));
+import { loadBeforeUnlock } from "./loadBeforeUnlock";
+function LoadProblem() {
+  return (
+    <main className="live stack">
+      <Logo />
+      <section className="panel stack" role="alert">
+        <h1>Mintshade couldn’t load</h1>
+        <p>
+          Check your connection and reload this page. If you opened a payment
+          link, keep this tab open so you can return to the same checkout.
+        </p>
+        <button className="primary" onClick={() => window.location.reload()}>
+          Reload page
+        </button>
+      </section>
+    </main>
+  );
+}
+const Live = lazy(() =>
+  loadBeforeUnlock("wallet", () => import("./Live")).catch(() => ({
+    default: LoadProblem,
+  })),
+);
 const pages = {
   Overview: LayoutDashboard,
   Wallet,
