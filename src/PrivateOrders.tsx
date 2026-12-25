@@ -490,12 +490,16 @@ const queueFilters = [
 ] as const;
 type QueueFilter = (typeof queueFilters)[number];
 export function OrderQueue({
+  initialCode,
   sales,
   onStatus,
   ...props
-}: Omit<Props, "sale" | "onHealth"> & { sales: Sale[] }) {
+}: Omit<Props, "sale" | "onHealth"> & { sales: Sale[]; initialCode?: string }) {
   const [filter, select] = useState<QueueFilter>("All");
-  const [query, search] = useState("");
+  const [query, search] = useState(
+    initialCode?.slice(0, 8).toUpperCase() || "",
+  );
+  const [selected, focus] = useState(initialCode);
   const [pending, health] = useState<Record<string, boolean>>({});
   const [statuses, record] = useState<Record<string, Status>>({});
   const rows = [...sales]
@@ -525,7 +529,9 @@ export function OrderQueue({
         group,
         show:
           (filter === "All" || filter === group) &&
-          text.includes(query.toLowerCase().trim()),
+          (selected
+            ? sale.code === selected
+            : text.includes(query.toLowerCase().trim())),
       };
     });
   if (!sales.length) return null;
@@ -539,7 +545,10 @@ export function OrderQueue({
           aria-label="Search private orders"
           placeholder="Search by item, code or private note"
           value={query}
-          onChange={(e) => search(e.target.value)}
+          onChange={(e) => {
+            focus(undefined);
+            search(e.target.value);
+          }}
         />
       </label>
       <div className="queue-tabs" role="group" aria-label="Order status">

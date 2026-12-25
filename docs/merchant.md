@@ -2,13 +2,17 @@
 
 ## Workspaces
 
-The default home contains sample data. Use the account menu to switch between the personal and business views of that demo. Select **Business → Open business dashboard** for the live merchant tools. The wallet screen explicitly identifies BNB Chain mainnet and real funds. Direct routes are `/#wallet`, `/#business` and `/#team`. Invoice links open an isolated checkout with no demo-store session.
+The hosted app opens with email or browser wallet sign-in. On **Overview**, start an invoice, create a checkout, or open a recent order. The total covers verified and delivered invoices with USDT prices, before fees and refunds. It is separate from the wallet balance. The eye hides balances and overview amounts. Use **Lock & exit** before sharing your screen or leaving your device.
+
+Desktop navigation groups the workspace, finance and tools. On phones, use the bottom bar for Overview, Orders, Wallet and Copilot. **More** opens the other destinations, including Privacy Center, Backup & recovery and Lock & exit. The local demo build also includes sample data. Choose **Business → Open business dashboard** from that demo to enter the live workspace.
+
+Direct routes are `/#wallet`, `/#business` and `/#team`. Invoice links open an isolated checkout with no demo-store session.
 
 A live merchant unlocks with a deterministic EVM signer. The app checks two repeat signatures on the first login and checks subsequent sessions against that wallet's stored fingerprint. Protect the wallet, profile, secrets and credentials. A person controlling the browser or origin can see information when it is unlocked. Lock and exit after use. Log back in with the original signer. A five-minute visibility timer locks an idle hidden wallet outside active operations. Background timers can be delayed.
 
 ## Products, invoices and customers
 
-- Choose **Business → Products → New private product** or use **Copilot → Store writer**. Set a display name, title, USDT price, and either manual delivery or a supported file. **New checkout** reuses the latest issued product settings and attached file, with a fresh single-use payment request. Per-buyer notes do not carry over. Product descriptions can be copied separately. The buyer sees the title, merchant, payment terms and delivery method.
+- Choose **Products → New private product** or use **Copilot → Store writer**. Set a display name, title, USDT price, and either manual delivery or a supported file. **New checkout** reuses the latest issued product settings and attached file, with a fresh single-use payment request. Per-buyer notes do not carry over. Product descriptions can be copied separately. The buyer sees the title, merchant, payment terms and delivery method.
 - Choose **Customers** to save an alias, optional email and optional registered recipient address. Select **Invoice customer** to associate a new invoice. The contact stays out of the shared link. A private merchant note is visible only inside the merchant record and its backup. Always inspect a title for accidental names and identifiers.
 - Open **Set up recurring invoice** for a weekly, monthly or quarterly schedule. Each due date offers a draft you must review. Creating the request advances the schedule. A January 31 schedule returns to March 31 after February. Pause the schedule before archiving the contact. The date is based on your device's local calendar. The selected due date is informational and differs from a share quote expiry.
 - Reminders appear while the wallet is open. Opt in to generic local browser alerts where supported. Contact history provides a **Copy reminder** action for the intended buyer. No external messages or automatic debits occur.
@@ -38,6 +42,6 @@ The Privacy Center explains each operation's visibility, offers a balance mask a
 
 ## Operations and retention
 
-- The encrypted business book and order metadata use device-local browser storage. File payloads are encrypted in IndexedDB. Use Recovery to create and check a password-protected export after each change. For incremental backups, keep the exact base file. On a clean device, queued entries from a backup default to review status to avoid accidental replay.
+- The encrypted business book and order metadata use device-local browser storage. File payloads are encrypted in IndexedDB. Use **Backup & recovery** to create and check a password-protected export after each change. For incremental backups, keep the exact base file. On a clean device, queued entries from a backup default to review status to avoid accidental replay.
 - The team service is separate. **Team & API** allows a merchant to opt into manually publishing a reduced snapshot. Publication exposes coarse order status and time to the server and scoped team readers. Revocation blocks future access. It cannot recall an export. Operators can propose drafts for review only. Read the [API guide](../API.md).
 - No document delivery service runs without a merchant client. Keep a reliable HTTPS origin and back up the service database independently of wallet backups. The native bundled clients do not host that service.

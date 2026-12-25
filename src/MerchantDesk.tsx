@@ -2,6 +2,17 @@ import { useEffect, useState } from "react";
 import { parseUnits } from "viem";
 import {
   ArrowUpRight,
+  ArrowRight,
+  Sparkles,
+  ClipboardCheck,
+  ChevronRight,
+  FileClock,
+  Store,
+  ReceiptText,
+  Package,
+  Settings2,
+  Wallet,
+  ShoppingBag,
   Download,
   Plus,
   ShieldCheck,
@@ -9,7 +20,9 @@ import {
   CalendarDays,
   RefreshCw,
 } from "lucide-react";
-import { Field, Line, CopyBox } from "./ui";
+import { Products } from "./ProductCatalog";
+import { WalletActions } from "./Workspace";
+import { Field, Line, CopyBox, Modal } from "./ui";
 import { type Composition } from "./commerce";
 import { type Sale, type Status, parseLink, shareURL } from "./settlement";
 import { Team } from "./Team";
@@ -39,7 +52,7 @@ export const desk = [
   "Treasury",
   "Team & API",
 ];
-type Props = {
+export type Props = {
   page: string;
   book: Book;
   save: (fn: (b: Book) => Book) => Promise<void>;
@@ -47,16 +60,17 @@ type Props = {
   states: Record<string, Status>;
   busy: boolean;
   go: (name: string) => void;
+  openOrder: (code: string) => void;
   compose: (x: Composition) => void;
   prepare: (p: Payout) => void;
   repeat: (sale: Sale) => void;
   refund?: Sale;
   closeRefund: () => void;
   balance: bigint;
-  sync: () => void;
+
   hide: boolean;
 };
-type Row = {
+export type Row = {
   sale: Sale;
   link: ReturnType<typeof parseLink>;
   status: string;
@@ -120,23 +134,17 @@ export function Business(props: Props) {
     (r) => r.status === "Expired" || states[r.sale.code]?.requested,
   );
   const count = rows.filter((x) => x.status === "Unchecked").length;
+  const [profile, editing] = useState(false);
+  const paid = rows.filter((r) => r.verified && r.link.price);
+  const total =
+    paid.reduce((sum, r) => sum + Math.round(Number(r.link.price) * 100), 0) /
+    100;
+  const queue = book.payouts.filter(
+    (p) => p.state === "Queued" || p.state === "Review required",
+  );
+  const recent = [...rows].sort((a, b) => b.time - a.time).slice(0, 5);
   return (
     <div className="stack business">
-      <div className="between wrap">
-        <h2>{page === "Business" ? "Business overview" : page}</h2>
-        <button type="button" disabled={busy} onClick={props.sync}>
-          <RefreshCw /> Refresh records
-        </button>
-      </div>
-      <div className="tabs business-menu">
-        {desk
-          .filter((n) => n !== page)
-          .map((n) => (
-            <button key={n} disabled={busy} onClick={() => go(n)}>
-              {n}
-            </button>
-          ))}
-      </div>
       {count > 0 && (
         <small role="status">
           {count} order status {count === 1 ? "is" : "updates are"} unavailable.
@@ -145,89 +153,274 @@ export function Business(props: Props) {
       )}
       {page === "Business" && (
         <>
-          <div className="dashboard-overview">
-            <button onClick={() => go("Reports")}>
-              <small>Collected invoices</small>
-              <b>
-                {mask(
-                  hide,
-                  qty(
-                    rows
-                      .filter((x) => x.verified)
-                      .reduce((n, r) => n + Number(r.link.price || 0), 0),
-                  ) + " USDT",
+          <div className="overview-grid">
+            <div className="overview-main">
+              <section className="earnings">
+                <button
+                  className="earnings-link"
+                  onClick={() => go("Reports")}
+                  disabled={busy}
+                >
+                  Collected invoices <ArrowUpRight />
+                </button>
+                <div className="earnings-amount">
+                  {hide
+                    ? "••••"
+                    : total.toLocaleString("en-US", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}{" "}
+                  <span>USDT</span>
+                </div>
+                <p>
+                  {paid.length} paid{" "}
+                  {paid.length === 1 ? "invoice" : "invoices"} · All time,
+                  before fees and refunds
+                </p>
+                <div className="earnings-actions">
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => compose({ kind: "invoice" })}
+                  >
+                    <Plus />
+                    New private invoice
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => compose({ kind: "product" })}
+                  >
+                    <ShoppingBag />
+                    Product checkout
+                  </button>
+                </div>
+              </section>
+              <section className="shortcut-panel panel">
+                <div className="between">
+                  <h2>Quick actions</h2>
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() => go("Wallet")}
+                  >
+                    Open wallet <ArrowRight />
+                  </button>
+                </div>
+                <WalletActions mode="" go={go} busy={busy} />
+              </section>
+              <section className="panel recent-panel">
+                <div className="between">
+                  <h2>Recent orders</h2>
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() => go("Orders")}
+                  >
+                    View all <ArrowRight />
+                  </button>
+                </div>
+                {recent.length ? (
+                  recent.map(({ sale, link, status, time }) => (
+                    <button
+                      className="order-jump"
+                      key={sale.code}
+                      disabled={busy}
+                      onClick={() => props.openOrder(sale.code)}
+                    >
+                      <span className="row-icon">
+                        {sale.invoice?.offer.kind === "product" ? (
+                          <Package />
+                        ) : (
+                          <ReceiptText />
+                        )}
+                      </span>
+                      <span className="grow">
+                        <b>
+                          {hide
+                            ? "Private order"
+                            : link.title || "Payment request"}
+                        </b>
+                        <small>{when(time)}</small>
+                      </span>
+                      <span
+                        className="summary-status"
+                        data-done={
+                          status === "Delivered" || status === "Verified"
+                        }
+                      >
+                        {status}
+                      </span>
+                      <strong>
+                        {mask(
+                          hide,
+                          link.price
+                            ? link.price + " USDT"
+                            : link.amount + " " + link.token,
+                        )}
+                      </strong>
+                    </button>
+                  ))
+                ) : (
+                  <div className="new-orders">
+                    <svg viewBox="0 0 90 76" fill="none" aria-hidden="true">
+                      <circle cx="44" cy="38" r="36" fill="#e8f9f1" />
+                      <g
+                        transform="rotate(-12 45 40)"
+                        stroke="#68aa92"
+                        strokeWidth="1.6"
+                      >
+                        <rect
+                          x="23"
+                          y="14"
+                          width="39"
+                          height="46"
+                          rx="5"
+                          fill="#ceefdf"
+                        />
+                        <path d="M33 23h15m-15 8h20" />
+                      </g>
+                      <g
+                        transform="rotate(8 45 40)"
+                        stroke="#12805e"
+                        strokeWidth="1.7"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      >
+                        <path
+                          d="M35 62V22a4 4 0 0 1 4-4h27v44l-5-3-5 3-5-3-5 3-5-3z"
+                          fill="white"
+                        />
+                        <path d="M42 28h10m-10 8h17m-17 6h17m-17 7h7" />
+                        <circle cx="65" cy="54" r="10" fill="#03855f" />
+                        <path d="M61 54h8m-4-4v8" stroke="white" />
+                      </g>
+                      <path
+                        stroke="#4cb994"
+                        strokeLinecap="round"
+                        strokeWidth="2"
+                        d="M11 27h6m-3-3v6m59-18h8m-4-4v8"
+                      />
+                    </svg>
+                    <h3>No orders yet</h3>
+                    <p>
+                      Create an invoice or product checkout to start tracking
+                      payments.
+                    </p>
+                  </div>
                 )}
-              </b>
-            </button>
-            <button onClick={() => go("Orders")}>
-              <small>Verify or deliver</small>
-              <b>{pending.length} orders</b>
-            </button>
-            <button onClick={() => go("Customers")}>
-              <small>Recurring invoices due</small>
-              <b>{reminders.length} drafts</b>
-            </button>
+              </section>
+            </div>
+            <div className="overview-side">
+              <section className="panel to-do">
+                <h2>Needs attention</h2>
+                <button disabled={busy} onClick={() => go("Orders")}>
+                  <span className="row-icon">
+                    <ClipboardCheck />
+                  </span>
+                  Verify or deliver<b>{pending.length}</b>
+                  <ChevronRight />
+                </button>
+                <button disabled={busy} onClick={() => go("Customers")}>
+                  <span className="row-icon">
+                    <CalendarDays />
+                  </span>
+                  Recurring invoices due<b>{reminders.length}</b>
+                  <ChevronRight />
+                </button>
+                <button disabled={busy} onClick={() => go("Orders")}>
+                  <span className="row-icon">
+                    <FileClock />
+                  </span>
+                  Refresh quotes<b>{needs.length}</b>
+                  <ChevronRight />
+                </button>
+                {queue.length > 0 && (
+                  <button disabled={busy} onClick={() => go("Payroll")}>
+                    <span className="row-icon">
+                      <Wallet />
+                    </span>
+                    Review pending payouts<b>{queue.length}</b>
+                    <ChevronRight />
+                  </button>
+                )}
+                {!hide &&
+                  reminders.slice(0, 3).map((s) => (
+                    <button
+                      key={s.id}
+                      disabled={busy}
+                      onClick={() => go("Customers")}
+                    >
+                      {s.title} · {s.next}
+                    </button>
+                  ))}
+              </section>
+              <section className="panel assist-card">
+                <div className="assist-star">
+                  <Sparkles />
+                </div>
+                <h2>Mintshade Copilot</h2>
+                <p>
+                  Draft an invoice or write a product description on this
+                  device.
+                </p>
+                <button disabled={busy} onClick={() => go("Copilot")}>
+                  Draft with Copilot <ArrowRight />
+                </button>
+              </section>
+              <section className="panel shop-identity">
+                <h2>Merchant profile</h2>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    rename(book.store);
+                    editing(true);
+                  }}
+                >
+                  <span className="row-icon">
+                    <Store />
+                  </span>
+                  <span className="grow">
+                    <b>
+                      {hide ? "Merchant" : book.store || "Set display name"}
+                    </b>
+                    <small>Shown on new invoices</small>
+                  </span>
+                  <Settings2 />
+                </button>
+              </section>
+            </div>
           </div>
-          <div className="buttons">
-            <button
-              className="primary"
-              onClick={() => compose({ kind: "invoice" })}
-            >
-              <Plus /> New private invoice
-            </button>
-            <button onClick={() => compose({ kind: "product" })}>
-              Product checkout
-            </button>
-            <button onClick={() => go("Copilot")}>Draft with Copilot</button>
-          </div>
-          <div className="biz-card stack">
-            <h3>Needs attention</h3>
-            <button onClick={() => go("Orders")}>
-              Open private orders · {pending.length} pending · {needs.length} to
-              refresh
-            </button>
-            {book.payouts.some(
-              (p) => p.state === "Queued" || p.state === "Review required",
-            ) && (
-              <button onClick={() => go("Payroll")}>
-                Review pending payouts
-              </button>
-            )}
-            {reminders.map((s) => (
-              <button key={s.id} onClick={() => go("Customers")}>
-                {s.title} · {s.next}
-              </button>
-            ))}
-            <small>
-              Sync in Orders to discover incoming transfers and verify delivery.
-              Dashboard totals use invoice prices before refunds, fees and
-              changes in share value.
-            </small>
-          </div>
-          <form
-            className="stack biz-card"
-            onSubmit={(e) => {
-              e.preventDefault();
-              run(async () => save((b) => ({ ...b, store: store.trim() })));
-            }}
-          >
-            <Field name="Merchant display name">
-              <input
-                maxLength={64}
-                value={store}
-                onChange={(e) => rename(e.target.value)}
-                placeholder="Shown on new invoices"
-              />
-            </Field>
-            <button disabled={loading || store.trim() === book.store}>
-              Save merchant name
-            </button>
-            {alert}
-            <small>
-              Saved on this device, encrypted with wallet-derived keys. Export a
-              fresh recovery backup after changes.
-            </small>
-          </form>
+          {profile && (
+            <Modal title="Merchant profile" close={() => editing(false)}>
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(async () => {
+                    await save((b) => ({ ...b, store: store.trim() }));
+                    editing(false);
+                  });
+                }}
+              >
+                <Field name="Merchant display name">
+                  <input
+                    maxLength={64}
+                    value={store}
+                    onChange={(e) => rename(e.target.value)}
+                    placeholder="Shown on new invoices"
+                  />
+                </Field>
+                <button disabled={loading || store.trim() === book.store}>
+                  Save merchant name
+                </button>
+                {alert}
+                <small>
+                  Saved on this device, encrypted with wallet-derived keys.
+                  Export a fresh recovery backup after changes.
+                </small>
+              </form>
+            </Modal>
+          )}
         </>
       )}
       {page === "Products" && <Products {...props} rows={rows} />}
@@ -1109,98 +1302,6 @@ function Treasury({ book, save, go, balance, hide }: Props) {
           <button onClick={() => go("Payroll")}>Payouts</button>
         </div>
       </div>
-    </>
-  );
-}
-
-function Products({
-  rows,
-  compose,
-  repeat,
-  busy,
-  hide,
-  go,
-}: Props & { rows: Row[] }) {
-  const [text, filter] = useState("");
-  const catalog = new Map<string, Row[]>();
-  for (const r of rows) {
-    const product = r.sale.invoice?.offer;
-    if (product?.kind !== "product") continue;
-    const list = catalog.get(product.id) || [];
-    list.push(r);
-    catalog.set(product.id, list);
-  }
-  return (
-    <>
-      <div className="buttons">
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() => compose({ kind: "product" })}
-        >
-          <Plus />
-          New private product
-        </button>
-        <button disabled={busy} onClick={() => go("Copilot")}>
-          Store writer
-        </button>
-      </div>
-      <p>
-        Your encrypted catalog is built from issued product requests. Create a
-        fresh payment link for every sale. The description stays with your
-        records unless you share it separately.
-      </p>
-      {catalog.size === 0 ? (
-        <div className="note">
-          Set a price and delivery method for your first product. You can reuse
-          it after creating its first payment request.
-        </div>
-      ) : (
-        <Field name="Search products">
-          <input
-            value={text}
-            type="search"
-            onChange={(e) => filter(e.target.value)}
-          />
-        </Field>
-      )}
-      {[...catalog.entries()]
-        .filter(([, list]) =>
-          list[0].link.title.toLowerCase().includes(text.trim().toLowerCase()),
-        )
-        .map(([key, items]) => {
-          const { link, sale } = items[0];
-          const desc = sale.invoice?.offer.desc;
-          return (
-            <div className="biz-card stack" key={key}>
-              <Line
-                label={link.title}
-                value={mask(hide, link.price + " USDT")}
-              />
-              <small>
-                {link.store} ·{" "}
-                {link.file ? "Encrypted file" : "Manual fulfillment"} ·{" "}
-                {items.filter((x) => x.verified).length} collected of{" "}
-                {items.length} requests
-              </small>
-              {desc && (
-                <details>
-                  <summary>Product copy</summary>
-                  <p>{desc}</p>
-                  <CopyBox label="Copy description" value={desc} />
-                </details>
-              )}
-              <div className="buttons">
-                <button disabled={busy} onClick={() => repeat(sale)}>
-                  New checkout
-                </button>
-                <button disabled={busy} onClick={() => go("Orders")}>
-                  Review orders
-                </button>
-              </div>
-            </div>
-          );
-        })}
     </>
   );
 }

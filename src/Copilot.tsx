@@ -264,7 +264,7 @@ export function DraftAssistant({ onApply }: AssistantProps) {
   );
 }
 
-function StoreTool({ onApply }: AssistantProps) {
+export function StoreTool({ onApply }: AssistantProps) {
   const [title, set] = useState("");
   const [format, choose] = useState<Format>("Design kit");
   const [lang, language] = useState<Language>("English");

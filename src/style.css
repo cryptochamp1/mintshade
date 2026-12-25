@@ -1592,16 +1592,6 @@ details p {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.business .business-menu {
-  background: none;
-  flex-wrap: wrap;
-  padding: 0;
-  gap: 6px;
-}
-.business .business-menu button {
-  background: #f2f7f4;
-  color: #164d3d;
-}
 .business .biz-row {
   padding: 12px 0;
   border-top: 1px solid var(--line);
@@ -1691,14 +1681,6 @@ details p {
   .dashboard-overview b {
     font-size: 16px;
   }
-  .live .tabs:not(.business-menu) > button {
-    font-size: 12px;
-    padding-inline: 9px;
-  }
-  .live .tabs.business-menu {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .business .buttons > button {
     min-width: 0;
   }
@@ -1724,35 +1706,7 @@ details p {
     break-inside: avoid;
   }
 }
-.live .wallet-nav {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  padding: 5px;
-  background: #f5f8f7;
-  border-radius: 15px;
-}
-.live .wallet-nav button {
-  padding: 0 4px;
-  white-space: normal;
-  height: auto;
-  line-height: 1.25;
-}
-.live.merchant-view > .hero {
-  min-height: 144px;
-  padding-block: 22px;
-}
 @media (max-width: 800px) {
-  .live .wallet-nav {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 3px;
-  }
-  .live .tabs.wallet-nav > button {
-    padding-inline: 1px;
-  }
-  .live.merchant-view > .hero {
-    min-height: 110px;
-    padding: 16px;
-  }
   .live .between:has(h2) {
     flex-wrap: wrap;
     gap: 8px;

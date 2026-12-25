@@ -520,8 +520,17 @@ try {
       await click(m, "Get live quote");
       await click(m, "Create private payment request");
       await wait(m, "Order backup password");
-      await click(m, "Business");
+      await click(m, "Overview");
       await capture(m, "business-overview");
+      await m
+        .locator(".order-jump")
+        .filter({ hasText: "Monthly design" })
+        .click();
+      const search = m.getByLabel("Search private orders");
+      assert.match(await search.inputValue(), /^[0-9A-F]{8}$/);
+      assert.equal(await m.locator(".queue-row:visible").count(), 1);
+      await search.fill("");
+      assert.equal(await m.locator(".queue-row:visible").count(), 2);
       await click(m, "Customers");
       assert.equal(await m.getByText("Review due invoice").count(), 0);
       await click(m, "Payroll");
@@ -548,7 +557,8 @@ try {
       await wait(m, "Reserve shortfall");
       await m.setViewportSize({ width: 390, height: 844 });
       await capture(m, "treasury-mobile");
-      await click(m, "Privacy Center");
+      await click(m, "More");
+      await click(m.getByRole("dialog", { name: "Menu" }), "Privacy Center");
       await wait(m, "Who can see what?");
       await capture(m, "privacy-live");
       await click(m, "Copilot");
@@ -570,8 +580,9 @@ try {
       await click(m, "Get live quote");
       await click(m, "Create private payment request");
       await wait(m, "Monthly kit");
-      await click(m, "Business");
-      await click(m, "Products");
+      await click(m, "Overview");
+      await click(m, "More");
+      await click(m.getByRole("dialog", { name: "Menu" }), "Products");
       await click(m, "New checkout");
       assert.equal(
         await m.getByLabel("Private merchant note").inputValue(),
@@ -583,7 +594,8 @@ try {
       );
       await wait(m, "Selected · pack.txt");
       await click(m, "Close");
-      await click(m, "Recovery");
+      await click(m, "More");
+      await click(m.getByRole("dialog", { name: "Menu" }), "Backup & recovery");
       await m
         .getByLabel("Backup password", { exact: true })
         .fill("Sealed commerce example pass");

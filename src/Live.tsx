@@ -7,6 +7,12 @@ import {
   ExternalLink,
   Download,
   Mail,
+  ArrowRight,
+  ChevronDown,
+  UsersRound,
+  LockKeyhole,
+  ReceiptText,
+  Plus,
 } from "lucide-react";
 import { type EIP1193Provider, formatUnits, parseUnits } from "viem";
 import {
@@ -50,6 +56,13 @@ import {
   type Sale,
 } from "./settlement";
 import "./settlement.css";
+import {
+  Welcome,
+  Workspace,
+  WalletActions,
+  Network,
+  walletItems,
+} from "./Workspace";
 const format = (x: string | bigint) => formatUnits(BigInt(x), 18);
 type Snapshot = Awaited<ReturnType<Account["session"]["exportAccount"]>>;
 const modes = [
@@ -92,6 +105,7 @@ export default function Live({
   const [invoice, draft] = useState(initialInvoice),
     [quote, priced] = useState<Quote>();
   const [title, setTitle] = useState("");
+  const [orderCode, focusOrder] = useState<string>();
   const [sales, orders] = useState<Sale[]>([]);
   const [state, orderState] = useState<Status>();
   const [readError, report] = useState("");
@@ -200,12 +214,6 @@ export default function Live({
         : input;
   const readyQuote = !!quote && quote.validUntil > now;
   const isBusiness = desk.includes(mode);
-  const merchantView =
-    mode === "Orders" ||
-    mode === "Request" ||
-    isBusiness ||
-    mode === "Copilot" ||
-    mode === "Privacy Center";
   const [book, updateBook] = useState<Book>();
   const [compose, editor] = useState<Composition>();
   const [refund, refundFor] = useState<Sale>();
@@ -324,6 +332,8 @@ export default function Live({
   function go(next: string) {
     if (submitting.current) return;
     reset();
+    focusOrder(undefined);
+    expand(false);
     const target =
       (
         {
@@ -704,51 +714,30 @@ export default function Live({
     onRecovery: () => go("Recovery"),
     onToggleMask: () => mask(!masked),
   };
-  return (
-    <main className={"live stack" + (merchantView ? " merchant-view" : "")}>
-      <div className="between">
-        <Logo />
-        {pilot && !account && !payment ? (
-          <button
-            onClick={() => {
-              location.hash = "team";
-            }}
-          >
-            Team console
-          </button>
-        ) : (
-          <button disabled={!!busy} onClick={leave}>
-            <ArrowLeft />
-            {account
-              ? "Lock & exit"
-              : pilot
-                ? "Back to wallet"
-                : "Back to demo"}
-          </button>
-        )}
-      </div>
-      <div className="hero">
-        <span className="eyebrow">BNB Smart Chain · Mainnet</span>
-        <h1>
-          {payment
-            ? "Private checkout"
-            : invoice && mode === "Request"
-              ? "Private invoice"
-              : mode === "Orders"
-                ? "Private orders"
-                : merchantView
-                  ? mode
-                  : "Private wallet"}
-        </h1>
-        <p>Privacy Pools v2 · Real funds</p>
-        {account && !payment && dueCount > 0 && (
-          <div className="buttons">
-            <button disabled={!!busy} onClick={() => go("Customers")}>
-              {dueCount} recurring invoices due
-            </button>
-          </div>
-        )}
-      </div>
+  const standalone = !account && !payment && !invoice;
+  const walletPage =
+    !pricedInvoice &&
+    (walletItems.some(([key]) => mode === key) || mode === "Pay");
+  const showBalances = expanded || walletPage;
+  const exitButton =
+    pilot && !account && !payment ? (
+      <button
+        disabled={!!busy}
+        onClick={() => {
+          location.hash = "team";
+        }}
+      >
+        <UsersRound />
+        Team console
+      </button>
+    ) : (
+      <button disabled={!!busy} onClick={leave}>
+        <ArrowLeft />
+        {account ? "Lock & exit" : pilot ? "Back to wallet" : "Back to demo"}
+      </button>
+    );
+  const messages = (
+    <>
       {error && (
         <div className="error" role="alert">
           {error}
@@ -769,6 +758,167 @@ export default function Live({
           View transaction on BscScan <ExternalLink />
         </a>
       )}
+    </>
+  );
+  const signin = (
+    <div className="sign-in">
+      <div className="sign-heading">
+        {standalone && (
+          <div className="sign-symbol">
+            <LockKeyhole />
+          </div>
+        )}
+        <h2>
+          {request
+            ? "Pay " + amount + " " + token
+            : sent
+              ? "Check your email"
+              : invoice
+                ? "Connect to continue"
+                : "Sign in to Mintshade"}
+        </h2>
+        <p>
+          {sent ? (
+            <>
+              Enter the code sent to <strong>{email}</strong>.
+            </>
+          ) : import.meta.env.VITE_PRIVY_APP_ID ? (
+            "Use your email or connect a browser wallet."
+          ) : (
+            "Connect a wallet to access your private account."
+          )}
+        </p>
+      </div>
+      {standalone && messages}
+      {!hosted && (
+        <div className="note">
+          Shared invoices, backup downloads and hosted checkout require the
+          secure website. Use a wallet browser for external wallets.
+        </div>
+      )}
+      {import.meta.env.VITE_PRIVY_APP_ID && (
+        <>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (busy || !email.trim() || (sent && !code.trim())) return;
+              task(sent ? "Verifying code" : "Sending code", async () => {
+                if (!sent) {
+                  login.current = await (
+                    await import("./privy")
+                  ).emailLogin(email.trim());
+                  confirm(true);
+                } else {
+                  const provider = await login.current!.verify(code);
+                  otp("");
+                  await connect(provider);
+                }
+              });
+            }}
+          >
+            {sent ? (
+              <Field name="Verification code">
+                <input
+                  required
+                  autoFocus
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={12}
+                  placeholder="Enter your code"
+                  value={code}
+                  disabled={!!busy}
+                  onChange={(e) => otp(e.target.value)}
+                />
+              </Field>
+            ) : (
+              <Field name="Email address">
+                <div className="mail-input">
+                  <Mail />
+                  <input
+                    required
+                    placeholder="you@company.com"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    disabled={!!busy}
+                    onChange={(e) => write(e.target.value)}
+                  />
+                </div>
+              </Field>
+            )}
+            <button
+              className="primary"
+              disabled={!!busy || (sent && !code.trim())}
+            >
+              {sent ? "Verify & open embedded wallet" : "Email sign-in code"}
+              <ArrowRight />
+            </button>
+          </form>
+          {sent && (
+            <button
+              className="link"
+              disabled={!!busy}
+              onClick={() => {
+                login.current?.destroy();
+                login.current = null;
+                otp("");
+                confirm(false);
+                fail("");
+              }}
+            >
+              Change email or resend code
+            </button>
+          )}
+          <div className="method-rule">or</div>
+        </>
+      )}
+      <button
+        disabled={!!busy}
+        className="connect-external"
+        onClick={() =>
+          task("Connecting wallet", () =>
+            connect(
+              (window as Window & { ethereum?: EIP1193Provider }).ethereum,
+            ),
+          )
+        }
+      >
+        <Wallet />
+        Connect browser wallet
+      </button>
+      {!hosted && webApp && (
+        <a className="button" href={webApp} rel="noreferrer">
+          Open secure web checkout
+        </a>
+      )}
+      <details className="signature-info">
+        <summary>
+          <ShieldCheck />
+          How wallet sign-in works
+          <ChevronDown />
+        </summary>
+        <p>
+          Mintshade derives local encryption keys from your signature. First use
+          needs two matching signatures. Use a fresh, unrotated wallet with
+          repeatable signatures. Signing costs no gas. Keep a backup and verify
+          every prompt.
+        </p>
+        {import.meta.env.VITE_PRIVY_APP_ID && (
+          <p>
+            Email sign-in uses a Privy embedded wallet. Use the same email to
+            return to it.
+          </p>
+        )}
+      </details>
+      <small className="sign-warning">
+        Experimental mainnet · Real funds. Never share your code or signature.
+      </small>
+    </div>
+  );
+  if (standalone) return <Welcome action={exitButton}>{signin}</Welcome>;
+  const content = (
+    <>
+      {messages}
       {payment && !request && (
         <p className="error">
           Invalid payment link. Ask the seller for a new request.
@@ -790,156 +940,55 @@ export default function Live({
       )}
       {!account ? (
         payment && !payable ? null : (
-          <section className="panel stack">
-            <h2>
-              <ShieldCheck />{" "}
-              {request
-                ? "Pay " + amount + " " + token
-                : "Unlock your private balance"}
-            </h2>
-            <p>
-              Connect a BNB Chain wallet and sign the standard key derivation
-              message. This creates local encryption keys. First use requires
-              two matching signatures to check recovery. Signing costs no gas.
-              Only use a wallet with repeatable signatures and a fresh,
-              unrotated account.
-            </p>
-            <div className="note">
-              Experimental mainnet integration. Protect your device, keep
-              backups and verify every wallet prompt. No demo funds are usable
-              here.
-            </div>
-            {!hosted && (
-              <div className="note">
-                Shared invoices, backup downloads and hosted checkout require a
-                secure website. Open Mintshade in a wallet browser to continue.
-              </div>
-            )}
-            <button
-              disabled={!!busy}
-              className="primary"
-              onClick={() =>
-                task("Connecting wallet", () =>
-                  connect(
-                    (window as Window & { ethereum?: EIP1193Provider })
-                      .ethereum,
-                  ),
-                )
-              }
-            >
-              <Wallet />
-              Connect browser wallet
-            </button>
-            {import.meta.env.VITE_PRIVY_APP_ID && (
-              <>
-                <Field name="Embedded wallet · Email">
-                  <input
-                    disabled={sent || !!busy}
-                    autoComplete="email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => write(e.target.value)}
-                  />
-                </Field>
-                {sent && (
-                  <Field name="Verification code">
-                    <input
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={12}
-                      value={code}
-                      onChange={(e) => otp(e.target.value)}
-                    />
-                  </Field>
-                )}
-                <button
-                  disabled={!!busy || !email || (sent && !code.trim())}
-                  onClick={() =>
-                    task("Signing in", async () => {
-                      if (!sent) {
-                        login.current = await (
-                          await import("./privy")
-                        ).emailLogin(email);
-                        confirm(true);
-                      } else {
-                        const provider = await login.current!.verify(code);
-                        otp("");
-                        await connect(provider);
-                      }
-                    })
-                  }
-                >
-                  <Mail />
-                  {sent
-                    ? "Verify & open embedded wallet"
-                    : "Email sign-in code"}
-                </button>
-                {sent && (
-                  <button
-                    disabled={!!busy}
-                    onClick={() => {
-                      login.current?.destroy();
-                      login.current = null;
-                      otp("");
-                      confirm(false);
-                    }}
-                  >
-                    Change email or resend code
-                  </button>
-                )}
-              </>
-            )}
-            {!hosted && webApp && (
-              <a className="button" href={webApp} rel="noreferrer">
-                Open secure web checkout
-              </a>
-            )}
-            {!hosted && (
-              <p>
-                For an external wallet, open the hosted web app in its wallet
-                browser. This build has no native wallet extension.
-              </p>
-            )}
-          </section>
+          signin
         )
       ) : (
         <>
           {(!payment || payable || !state) && (
             <>
-              <section className="panel stack">
-                <div className="between wrap">
-                  <h2>Connected wallet</h2>
-                  {merchantView && (
-                    <button
-                      aria-expanded={expanded}
-                      onClick={() => expand(!expanded)}
-                    >
-                      {expanded
-                        ? "Hide wallet"
-                        : account.ownerAddress.slice(0, 6) +
-                          "…" +
-                          account.ownerAddress.slice(-4) +
-                          " · Details"}
-                    </button>
-                  )}
+              {readFailed && (
+                <div className="note stack" role="alert">
+                  BNB Chain data unavailable. Local notes may be out of date.
+                  Check your connection and sync before spending.
+                  <button
+                    disabled={!!busy}
+                    onClick={() =>
+                      task("Syncing notes", () => refresh(account, true))
+                    }
+                  >
+                    Retry sync
+                  </button>
                 </div>
-                {readFailed && (
-                  <div className="note stack" role="alert">
-                    BNB Chain data unavailable. Local notes may be out of date.
-                    Check your connection and sync before spending.
-                    <button
-                      disabled={!!busy}
-                      onClick={() =>
-                        task("Syncing notes", () => refresh(account, true))
-                      }
-                    >
-                      Retry sync
-                    </button>
-                  </div>
-                )}
-                {(!merchantView || expanded) && (
-                  <>
-                    <CopyBox value={account.ownerAddress} />
+              )}
+
+              <div
+                className={
+                  "desk-layout" +
+                  (walletPage
+                    ? " with-funds"
+                    : pricedInvoice
+                      ? " invoice-review"
+                      : "")
+                }
+              >
+                {showBalances && (
+                  <section className="panel stack funding-panel">
+                    <div className="between">
+                      <h2>
+                        <Wallet />
+                        Connected wallet
+                      </h2>
+                      {!payment && !walletPage && (
+                        <button className="link" onClick={() => expand(false)}>
+                          Hide details
+                        </button>
+                      )}
+                    </div>
+                    {!masked ? (
+                      <CopyBox value={account.ownerAddress} />
+                    ) : (
+                      <small>Wallet address hidden</small>
+                    )}
                     <Line
                       label="Keystore"
                       value={
@@ -1036,477 +1085,526 @@ export default function Live({
                         </button>
                       )}
                     </div>
-                  </>
+                  </section>
                 )}
-              </section>
-              <section className="panel stack">
-                <div className="tabs wallet-nav">
-                  {(request ? ["Pay", ...modes] : modes).map((m) => (
-                    <button
-                      disabled={!!busy}
-                      key={m}
-                      className={
-                        m === mode || (m === "Business" && isBusiness)
-                          ? "selected"
-                          : ""
-                      }
-                      onClick={() => {
-                        go(m);
-                      }}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-                {mode === "Copilot" ? (
-                  <Copilot {...insights} />
-                ) : mode === "Privacy Center" ? (
-                  <PrivacyCenter {...insights} />
-                ) : isBusiness ? (
-                  book ? (
-                    <Business
-                      book={book}
-                      repeat={(s) =>
-                        task("Loading private product", () => repeat(s))
-                      }
-                      save={save}
-                      sales={sales}
-                      states={states}
+                <section
+                  className={
+                    "panel stack action-panel" +
+                    (mode === "Business" ? " overview-body" : "")
+                  }
+                >
+                  {pricedInvoice && (
+                    <ol className="invoice-steps">
+                      <li>
+                        <ReceiptText />
+                        Details
+                      </li>
+                      <li aria-current="step">
+                        <RefreshCw />
+                        Live quote
+                      </li>
+                      <li>
+                        <LockKeyhole />
+                        Back up &amp; share
+                      </li>
+                    </ol>
+                  )}
+                  {(walletPage || payment) && (
+                    <WalletActions
+                      mode={mode}
                       busy={!!busy}
-                      page={mode}
                       go={go}
-                      compose={editor}
-                      balance={shares}
-                      hide={masked}
-                      prepare={(p) =>
-                        task("Preparing transfer", () => payout(p))
-                      }
-                      refund={refund}
-                      closeRefund={() => refundFor(undefined)}
-                      sync={() =>
-                        task("Refreshing business", () =>
-                          refresh(account, true),
-                        )
-                      }
+                      pay={!!request}
                     />
-                  ) : (
-                    <p>Reopen the wallet to load encrypted business records.</p>
-                  )
-                ) : mode === "Orders" ? (
-                  <>
-                    <h2>Private orders</h2>
-                    <p>
-                      Sync to check payments on BNB Chain. Files release
-                      automatically after verification. Confirm other deliveries
-                      manually.
-                    </p>
-                    <button
-                      disabled={!!busy}
-                      onClick={() =>
-                        task("Checking payments", () => refresh(account, true))
-                      }
-                    >
-                      <RefreshCw />
-                      Sync & verify payments
-                    </button>
-                    {progress && (
-                      <small role="status">
-                        Notes synced at {progress}. Check each order below for
-                        verification.
-                      </small>
-                    )}
-                    {!sales.length && (
-                      <p>
-                        No orders on this device. Restore a backup or create a
-                        request.
-                      </p>
-                    )}
-                    {snapshot && (
-                      <OrderQueue
+                  )}
+                  {mode === "Copilot" ? (
+                    <Copilot {...insights} />
+                  ) : mode === "Privacy Center" ? (
+                    <PrivacyCenter {...insights} />
+                  ) : isBusiness ? (
+                    book ? (
+                      <Business
+                        openOrder={(code) => {
+                          go("Orders");
+                          focusOrder(code);
+                        }}
+                        book={book}
+                        repeat={(s) =>
+                          task("Loading private product", () => repeat(s))
+                        }
+                        save={save}
                         sales={sales}
-                        onStatus={track}
-                        refund={(s) => {
-                          go("Payroll");
-                          refundFor(s);
-                        }}
-                        account={account}
-                        snapshot={snapshot}
+                        states={states}
                         busy={!!busy}
-                        backup={publish}
-                        reissue={(inv) => {
-                          draft(inv);
-                          priced(undefined);
-                          reset();
-                          tab("Request");
-                        }}
-                      />
-                    )}
-                  </>
-                ) : mode === "Recovery" ? (
-                  <>
-                    <p>
-                      Check the latest payout history before using a restored
-                      wallet. Older backups may miss recent transfers and
-                      refunds. Restore with the same wallet and password. Wallet
-                      recovery alone may not recover payment requests.
-                    </p>
-                    <p>
-                      Includes encrypted order files, merchant identity,
-                      contacts, schedules, payouts and team access. Use 14 or
-                      more characters. Keep a full backup before creating
-                      incremental backups.
-                    </p>
-                    <Field name="Base full backup (optional)">
-                      <input
-                        type="file"
-                        accept=".json"
-                        disabled={!!busy}
-                        onChange={(e) => base(e.target.files?.[0])}
-                      />
-                    </Field>
-                    <Field name="Backup password">
-                      <input
-                        type="password"
-                        value={password}
-                        onChange={(e) => pass(e.target.value)}
-                      />
-                    </Field>
-                    <button
-                      disabled={!!busy}
-                      onClick={() =>
-                        task("Encrypting backup", async () => {
-                          await download(password, await baseFile?.text());
-                          pass("");
-                        })
-                      }
-                    >
-                      <Download />
-                      Download encrypted backup
-                    </button>
-                    <Field name="Restore encrypted backup">
-                      <input
-                        type="file"
-                        accept=".json"
-                        disabled={!!busy}
-                        onChange={(e) => {
-                          selectBackup(e.target.files?.[0]);
-                          setChecked("");
-                        }}
-                      />
-                    </Field>
-                    <div className="buttons">
-                      <button
-                        disabled={!backupFile || !!busy}
-                        onClick={() =>
-                          task("Checking backup", async () => {
-                            const r = await verifyBackup(
-                              account,
-                              await backupFile!.text(),
-                              password,
-                              await baseFile?.text(),
-                            );
-                            setChecked(
-                              "Valid " +
-                                (r.incremental ? "incremental" : "full") +
-                                " backup · " +
-                                r.orders +
-                                " orders · " +
-                                r.attachments +
-                                " files",
-                            );
-                            protectedBackup(true);
-                          })
+                        page={mode}
+                        go={go}
+                        compose={editor}
+                        balance={shares}
+                        hide={masked}
+                        prepare={(p) =>
+                          task("Preparing transfer", () => payout(p))
                         }
-                      >
-                        Check backup
-                      </button>
-                      <button
-                        disabled={!backupFile || !!busy}
-                        onClick={() =>
-                          task("Restoring", async () => {
-                            await restoreBackup(
-                              account,
-                              await backupFile!.text(),
-                              password,
-                              await baseFile?.text(),
-                            );
-                            pass("");
-                            await refresh(account);
-                            setChecked(
-                              "Backup restored. Sync notes before spending.",
-                            );
-                            protectedBackup(true);
-                          })
-                        }
-                      >
-                        Restore on clean wallet
-                      </button>
-                    </div>
-                    {checked && (
-                      <div className="note" role="status">
-                        {checked}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <p>
-                      {
-                        (
-                          {
-                            Deposit:
-                              "A BNB deposit is public. Its sender and amount are visible. Minimum 0.02 BNB. Gas applies.",
-                            Earn: "Deposit public USDT for shielded ppUSDT shares through Aave v3. Rates vary. Protocol and liquidity risks apply. Minimum 10 shares.",
-                            Request:
-                              "Share privately. A request discloses its asset, amount and matching tag. Back up your account before sharing.",
-                            Pay: "Verify the request with the intended merchant before sending. A relayed transfer needs an active shielded note.",
-                            Redeem:
-                              "Redeem ppUSDT shares for public USDT. The sender, recipient and amount are public. Requires BNB for gas.",
-                            Withdraw:
-                              "The recipient and amount will be public. Withdrawing ppUSDT delivers shares.",
-                            Swap: "Swap shielded BNB into public USDT through the relayer. Recipient and output are visible.",
-                            Send: "Send a private, relayed transfer to a registered pool account.",
-                          } as Record<string, string>
-                        )[mode]
-                      }
-                    </p>
-                    {mode === "Earn" && <Rate balance={shares} hide={masked} />}
-                    {mode === "Request" && !invoice && (
-                      <div className="buttons">
+                        refund={refund}
+                        closeRefund={() => refundFor(undefined)}
+                      />
+                    ) : (
+                      <p>
+                        Reopen the wallet to load encrypted business records.
+                      </p>
+                    )
+                  ) : mode === "Orders" ? (
+                    <>
+                      <div className="between wrap">
+                        <h2>
+                          <ReceiptText />
+                          Private orders
+                        </h2>
                         <button
+                          className="primary"
                           disabled={!!busy}
                           onClick={() => editor({ kind: "invoice" })}
                         >
+                          <Plus />
                           New private invoice
                         </button>
-                        <button disabled={!!busy} onClick={() => go("Copilot")}>
-                          Draft with Copilot
-                        </button>
                       </div>
-                    )}
-                    {pricedInvoice && (
-                      <div className="stack order-card">
-                        <h2>{pricedInvoice.offer.title}</h2>
-                        <Line
-                          label={pricedInvoice.store}
-                          value={pricedInvoice.offer.price.toFixed(2) + " USDT"}
-                        />
-                        <Line
-                          label="Delivery"
-                          value={
-                            pricedInvoice.offer.file ||
-                            sales.find(
-                              (s) => s.code === pricedInvoice.renewCode,
-                            )?.attachment
-                              ? "Encrypted file"
-                              : "Manual"
-                          }
-                        />
-                        {pricedInvoice.offer.due && (
-                          <Line label="Due" value={pricedInvoice.offer.due} />
-                        )}
-                        {pricedInvoice.offer.internalNote && (
-                          <small>
-                            Merchant only · {pricedInvoice.offer.internalNote}
-                          </small>
-                        )}
-                        <button
-                          disabled={!!busy}
-                          onClick={() => {
-                            draft(undefined);
-                            priced(undefined);
-                            reset();
-                          }}
-                        >
-                          Discard draft
-                        </button>
-                        <p>
-                          The buyer pays with yield-bearing ppUSDT shares. The
-                          router quotes their current redemption value. Prices
-                          change and gas costs extra.
-                        </p>
-                        {quote && (
-                          <>
-                            <Line
-                              label="Share amount"
-                              value={quote.shares + " ppUSDT"}
-                            />
-                            <small>
-                              BNB block {quote.block} ·{" "}
-                              {readyQuote
-                                ? "Valid until " +
-                                  new Date(
-                                    quote.validUntil,
-                                  ).toLocaleTimeString()
-                                : "Expired"}
-                            </small>
-                          </>
-                        )}
-                        <button
-                          disabled={!!busy}
-                          onClick={() =>
-                            task("Quoting on BNB Chain", async () =>
-                              priced(
-                                await quoteInvoice(
-                                  pricedInvoice.offer.price.toFixed(2),
-                                ),
-                              ),
-                            )
-                          }
-                        >
-                          {quote ? "Refresh quote" : "Get live quote"}
-                        </button>
-                      </div>
-                    )}
-                    {mode === "Request" && !invoice && (
-                      <>
-                        <Field name="Product or invoice title (optional)">
-                          <input
-                            maxLength={80}
-                            value={title}
-                            onChange={(e) => {
-                              setTitle(e.target.value);
-                            }}
-                            placeholder="Design services"
-                          />
-                        </Field>
-                        <small>
-                          The title is visible to the link holder and stored
-                          locally. One request per sale. Confirm delivery
-                          manually after syncing notes.
-                        </small>
-                      </>
-                    )}
-                    {!pricedInvoice &&
-                      ["Send", "Request", "Withdraw"].includes(mode) && (
-                        <Field name="Asset">
-                          <select
-                            value={asset}
-                            onChange={(e) => {
-                              pick(e.target.value as keyof typeof tokens);
-                            }}
-                          >
-                            <option>BNB</option>
-                            <option>ppUSDT</option>
-                          </select>
-                        </Field>
-                      )}
-                    {["Send", "Swap", "Withdraw", "Redeem"].includes(mode) && (
-                      <Field name="Recipient on BNB Chain">
-                        <input
-                          value={recipient}
-                          onChange={(e) => to(e.target.value)}
-                          placeholder="0x…"
-                        />
-                      </Field>
-                    )}
-                    {!pricedInvoice && (
-                      <Field
-                        name={"Amount · " + (mode === "Earn" ? "USDT" : token)}
-                      >
-                        <input
-                          value={amount}
-                          disabled={mode === "Pay"}
-                          inputMode="decimal"
-                          onChange={(e) => {
-                            change(e.target.value);
-                          }}
-                          placeholder="0.00"
-                        />
-                      </Field>
-                    )}
-                    {mode === "Pay" && payable && reg === false && (
-                      <p className="note">
-                        Register first. Registration uses public transactions
-                        and does not pay this invoice.
+                      <p>
+                        Sync to check payments on BNB Chain. Files release
+                        automatically after verification. Confirm other
+                        deliveries manually.
                       </p>
-                    )}
-                    {mode === "Pay" &&
-                      payable &&
-                      reg === true &&
-                      !notes.some(
-                        (n) =>
-                          n.status === "ACTIVE" &&
-                          n.tokenId.toLowerCase() ===
-                            tokens[token].toLowerCase() &&
-                          BigInt(n.value) > parseUnits(amount, 18),
-                      ) && (
-                        <div className="note">
-                          Sync notes first. You need one screened note for the
-                          amount plus fees.{" "}
-                          {token === "ppUSDT"
-                            ? "Use Earn to fund ppUSDT with public USDT."
-                            : "Use Deposit to fund BNB."}{" "}
-                          Screening can take longer than the quote. Request a
-                          fresh invoice if needed.
-                        </div>
-                      )}
-                    {mode !== "Pay" || payable ? (
                       <button
-                        className="primary"
-                        disabled={
-                          !!busy ||
-                          !amount ||
-                          (readFailed && mode !== "Request") ||
-                          !!(pricedInvoice && !readyQuote) ||
-                          (mode === "Pay" && !reg)
-                        }
+                        disabled={!!busy}
                         onClick={() =>
-                          task(
-                            mode === "Request"
-                              ? "Creating request"
-                              : "Preparing operation",
-                            prepare,
+                          task("Checking payments", () =>
+                            refresh(account, true),
                           )
                         }
                       >
-                        {mode === "Request"
-                          ? "Create private payment request"
-                          : "Review " + mode.toLowerCase()}
+                        <RefreshCw />
+                        Sync & verify payments
                       </button>
-                    ) : null}
-                  </>
-                )}
-              </section>
-              {(!merchantView || expanded) && (
-                <section className="panel stack">
-                  <h2>Private notes</h2>
-                  {!notes.length && !snapshot?.paymentRequests?.length && (
-                    <p>No local notes or requests yet.</p>
-                  )}
-                  {notes.map((n) => (
-                    <Line
-                      key={n.commitment}
-                      label={n.status}
-                      value={
-                        masked
-                          ? "••••"
-                          : format(n.value) +
-                            " " +
-                            (n.tokenId.toLowerCase() === native
-                              ? "BNB"
-                              : n.tokenId.toLowerCase() === share.toLowerCase()
-                                ? "ppUSDT"
-                                : n.tokenId.slice(0, 8) + "…")
-                      }
-                    />
-                  ))}
-                  {snapshot?.paymentRequests?.some(
-                    (r) =>
-                      !sales.some(
-                        (s) =>
-                          s.paymentId === r.paymentId ||
-                          s.superseded?.includes(r.paymentId),
-                      ),
-                  ) && (
-                    <p>
-                      Some SDK requests have no matching order metadata. Restore
-                      their original backup on a fresh profile. Never reshare an
-                      old link.
-                    </p>
+                      {progress && (
+                        <small role="status">
+                          Notes synced at {progress}. Check each order below for
+                          verification.
+                        </small>
+                      )}
+                      {!sales.length && (
+                        <p>
+                          No orders on this device. Restore a backup or create a
+                          request.
+                        </p>
+                      )}
+                      {snapshot && (
+                        <OrderQueue
+                          initialCode={orderCode}
+                          sales={sales}
+                          onStatus={track}
+                          refund={(s) => {
+                            go("Payroll");
+                            refundFor(s);
+                          }}
+                          account={account}
+                          snapshot={snapshot}
+                          busy={!!busy}
+                          backup={publish}
+                          reissue={(inv) => {
+                            draft(inv);
+                            priced(undefined);
+                            reset();
+                            tab("Request");
+                          }}
+                        />
+                      )}
+                    </>
+                  ) : mode === "Recovery" ? (
+                    <>
+                      <p>
+                        Check the latest payout history before using a restored
+                        wallet. Older backups may miss recent transfers and
+                        refunds. Restore with the same wallet and password.
+                        Wallet recovery alone may not recover payment requests.
+                      </p>
+                      <p>
+                        Includes encrypted order files, merchant identity,
+                        contacts, schedules, payouts and team access. Use 14 or
+                        more characters. Keep a full backup before creating
+                        incremental backups.
+                      </p>
+                      <Field name="Base full backup (optional)">
+                        <input
+                          type="file"
+                          accept=".json"
+                          disabled={!!busy}
+                          onChange={(e) => base(e.target.files?.[0])}
+                        />
+                      </Field>
+                      <Field name="Backup password">
+                        <input
+                          type="password"
+                          value={password}
+                          onChange={(e) => pass(e.target.value)}
+                        />
+                      </Field>
+                      <button
+                        disabled={!!busy}
+                        onClick={() =>
+                          task("Encrypting backup", async () => {
+                            await download(password, await baseFile?.text());
+                            pass("");
+                          })
+                        }
+                      >
+                        <Download />
+                        Download encrypted backup
+                      </button>
+                      <Field name="Restore encrypted backup">
+                        <input
+                          type="file"
+                          accept=".json"
+                          disabled={!!busy}
+                          onChange={(e) => {
+                            selectBackup(e.target.files?.[0]);
+                            setChecked("");
+                          }}
+                        />
+                      </Field>
+                      <div className="buttons">
+                        <button
+                          disabled={!backupFile || !!busy}
+                          onClick={() =>
+                            task("Checking backup", async () => {
+                              const r = await verifyBackup(
+                                account,
+                                await backupFile!.text(),
+                                password,
+                                await baseFile?.text(),
+                              );
+                              setChecked(
+                                "Valid " +
+                                  (r.incremental ? "incremental" : "full") +
+                                  " backup · " +
+                                  r.orders +
+                                  " orders · " +
+                                  r.attachments +
+                                  " files",
+                              );
+                              protectedBackup(true);
+                            })
+                          }
+                        >
+                          Check backup
+                        </button>
+                        <button
+                          disabled={!backupFile || !!busy}
+                          onClick={() =>
+                            task("Restoring", async () => {
+                              await restoreBackup(
+                                account,
+                                await backupFile!.text(),
+                                password,
+                                await baseFile?.text(),
+                              );
+                              pass("");
+                              await refresh(account);
+                              setChecked(
+                                "Backup restored. Sync notes before spending.",
+                              );
+                              protectedBackup(true);
+                            })
+                          }
+                        >
+                          Restore on clean wallet
+                        </button>
+                      </div>
+                      {checked && (
+                        <div className="note" role="status">
+                          {checked}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        {
+                          (
+                            {
+                              Deposit:
+                                "A BNB deposit is public. Its sender and amount are visible. Minimum 0.02 BNB. Gas applies.",
+                              Earn: "Deposit public USDT for shielded ppUSDT shares through Aave v3. Rates vary. Protocol and liquidity risks apply. Minimum 10 shares.",
+                              Request:
+                                "Share privately. A request discloses its asset, amount and matching tag. Back up your account before sharing.",
+                              Pay: "Verify the request with the intended merchant before sending. A relayed transfer needs an active shielded note.",
+                              Redeem:
+                                "Redeem ppUSDT shares for public USDT. The sender, recipient and amount are public. Requires BNB for gas.",
+                              Withdraw:
+                                "The recipient and amount will be public. Withdrawing ppUSDT delivers shares.",
+                              Swap: "Swap shielded BNB into public USDT through the relayer. Recipient and output are visible.",
+                              Send: "Send a private, relayed transfer to a registered pool account.",
+                            } as Record<string, string>
+                          )[mode]
+                        }
+                      </p>
+                      {mode === "Earn" && (
+                        <Rate balance={shares} hide={masked} />
+                      )}
+                      {mode === "Request" && !invoice && (
+                        <div className="buttons">
+                          <button
+                            disabled={!!busy}
+                            onClick={() => editor({ kind: "invoice" })}
+                          >
+                            New private invoice
+                          </button>
+                          <button
+                            disabled={!!busy}
+                            onClick={() => go("Copilot")}
+                          >
+                            Draft with Copilot
+                          </button>
+                        </div>
+                      )}
+                      {pricedInvoice && (
+                        <div className="stack order-card">
+                          <div className="invoice-amounts">
+                            <h2>{pricedInvoice.offer.title}</h2>
+                            <Line
+                              label={pricedInvoice.store}
+                              value={
+                                pricedInvoice.offer.price.toFixed(2) + " USDT"
+                              }
+                            />
+                            <Line
+                              label="Delivery"
+                              value={
+                                pricedInvoice.offer.file ||
+                                sales.find(
+                                  (s) => s.code === pricedInvoice.renewCode,
+                                )?.attachment
+                                  ? "Encrypted file"
+                                  : "Manual"
+                              }
+                            />
+                            {pricedInvoice.offer.due && (
+                              <Line
+                                label="Due"
+                                value={pricedInvoice.offer.due}
+                              />
+                            )}
+                            {pricedInvoice.offer.internalNote && (
+                              <small>
+                                Merchant only ·{" "}
+                                {pricedInvoice.offer.internalNote}
+                              </small>
+                            )}
+                            <button
+                              disabled={!!busy}
+                              className="link"
+                              onClick={() => {
+                                draft(undefined);
+                                priced(undefined);
+                                reset();
+                              }}
+                            >
+                              Discard draft
+                            </button>
+                          </div>
+                          <p>
+                            The buyer pays with yield-bearing ppUSDT shares. The
+                            router quotes their current redemption value. Prices
+                            change and gas costs extra.
+                          </p>
+                          {quote && (
+                            <>
+                              <Line
+                                label="Share amount"
+                                value={quote.shares + " ppUSDT"}
+                              />
+                              <small>
+                                BNB block {quote.block} ·{" "}
+                                {readyQuote
+                                  ? "Valid until " +
+                                    new Date(
+                                      quote.validUntil,
+                                    ).toLocaleTimeString()
+                                  : "Expired"}
+                              </small>
+                            </>
+                          )}
+                          <button
+                            className={!readyQuote ? "primary" : ""}
+                            disabled={!!busy}
+                            onClick={() =>
+                              task("Quoting on BNB Chain", async () =>
+                                priced(
+                                  await quoteInvoice(
+                                    pricedInvoice.offer.price.toFixed(2),
+                                  ),
+                                ),
+                              )
+                            }
+                          >
+                            {quote ? "Refresh quote" : "Get live quote"}
+                          </button>
+                        </div>
+                      )}
+                      {mode === "Request" && !invoice && (
+                        <>
+                          <Field name="Product or invoice title (optional)">
+                            <input
+                              maxLength={80}
+                              value={title}
+                              onChange={(e) => {
+                                setTitle(e.target.value);
+                              }}
+                              placeholder="Design services"
+                            />
+                          </Field>
+                          <small>
+                            The title is visible to the link holder and stored
+                            locally. One request per sale. Confirm delivery
+                            manually after syncing notes.
+                          </small>
+                        </>
+                      )}
+                      {!pricedInvoice &&
+                        ["Send", "Request", "Withdraw"].includes(mode) && (
+                          <Field name="Asset">
+                            <select
+                              value={asset}
+                              onChange={(e) => {
+                                pick(e.target.value as keyof typeof tokens);
+                              }}
+                            >
+                              <option>BNB</option>
+                              <option>ppUSDT</option>
+                            </select>
+                          </Field>
+                        )}
+                      {["Send", "Swap", "Withdraw", "Redeem"].includes(
+                        mode,
+                      ) && (
+                        <Field name="Recipient on BNB Chain">
+                          <input
+                            value={recipient}
+                            onChange={(e) => to(e.target.value)}
+                            placeholder="0x…"
+                          />
+                        </Field>
+                      )}
+                      {!pricedInvoice && (
+                        <Field
+                          name={
+                            "Amount · " + (mode === "Earn" ? "USDT" : token)
+                          }
+                        >
+                          <input
+                            value={amount}
+                            disabled={mode === "Pay"}
+                            inputMode="decimal"
+                            onChange={(e) => {
+                              change(e.target.value);
+                            }}
+                            placeholder="0.00"
+                          />
+                        </Field>
+                      )}
+                      {mode === "Pay" && payable && reg === false && (
+                        <p className="note">
+                          Register first. Registration uses public transactions
+                          and does not pay this invoice.
+                        </p>
+                      )}
+                      {mode === "Pay" &&
+                        payable &&
+                        reg === true &&
+                        !notes.some(
+                          (n) =>
+                            n.status === "ACTIVE" &&
+                            n.tokenId.toLowerCase() ===
+                              tokens[token].toLowerCase() &&
+                            BigInt(n.value) > parseUnits(amount, 18),
+                        ) && (
+                          <div className="note">
+                            Sync notes first. You need one screened note for the
+                            amount plus fees.{" "}
+                            {token === "ppUSDT"
+                              ? "Use Earn to fund ppUSDT with public USDT."
+                              : "Use Deposit to fund BNB."}{" "}
+                            Screening can take longer than the quote. Request a
+                            fresh invoice if needed.
+                          </div>
+                        )}
+                      {(mode !== "Pay" || payable) &&
+                      (!pricedInvoice || !!quote) ? (
+                        <button
+                          className="primary"
+                          disabled={
+                            !!busy ||
+                            !amount ||
+                            (readFailed && mode !== "Request") ||
+                            !!(pricedInvoice && !readyQuote) ||
+                            (mode === "Pay" && !reg)
+                          }
+                          onClick={() =>
+                            task(
+                              mode === "Request"
+                                ? "Creating request"
+                                : "Preparing operation",
+                              prepare,
+                            )
+                          }
+                        >
+                          {mode === "Request"
+                            ? "Create private payment request"
+                            : "Review " + mode.toLowerCase()}
+                        </button>
+                      ) : null}
+                    </>
                   )}
                 </section>
-              )}
+                {showBalances && (
+                  <section className="panel stack notes-panel">
+                    <h2>Private notes</h2>
+                    {!notes.length && !snapshot?.paymentRequests?.length && (
+                      <p>No local notes or requests yet.</p>
+                    )}
+                    {notes.map((n) => (
+                      <Line
+                        key={n.commitment}
+                        label={n.status}
+                        value={
+                          masked
+                            ? "••••"
+                            : format(n.value) +
+                              " " +
+                              (n.tokenId.toLowerCase() === native
+                                ? "BNB"
+                                : n.tokenId.toLowerCase() ===
+                                    share.toLowerCase()
+                                  ? "ppUSDT"
+                                  : n.tokenId.slice(0, 8) + "…")
+                        }
+                      />
+                    ))}
+                    {snapshot?.paymentRequests?.some(
+                      (r) =>
+                        !sales.some(
+                          (s) =>
+                            s.paymentId === r.paymentId ||
+                            s.superseded?.includes(r.paymentId),
+                        ),
+                    ) && (
+                      <p>
+                        Some SDK requests have no matching order metadata.
+                        Restore their original backup on a fresh profile. Never
+                        reshare an old link.
+                      </p>
+                    )}
+                  </section>
+                )}
+              </div>
             </>
           )}
           {compose && (
@@ -1557,6 +1655,52 @@ export default function Live({
           )}
         </>
       )}
-    </main>
+    </>
+  );
+  if (!account || payment)
+    return (
+      <main className="live stack payment-page">
+        <div className="between">
+          <Logo />
+          {exitButton}
+        </div>
+        <div className="checkout-heading">
+          <h1>{payment ? "Private checkout" : "Private invoice"}</h1>
+          <Network />
+        </div>
+        {content}
+      </main>
+    );
+  return (
+    <Workspace
+      mode={mode}
+      busy={!!busy}
+      go={go}
+      lock={leave}
+      details={() => {
+        if (walletPage) {
+          document
+            .querySelector(".funding-panel")
+            ?.scrollIntoView({ block: "nearest" });
+        } else {
+          expand(!expanded);
+          window.scrollTo(0, 0);
+        }
+      }}
+      expanded={showBalances}
+      address={account.ownerAddress}
+      store={book?.store}
+      due={dueCount}
+      toggle={() => mask(!masked)}
+      masked={masked}
+      invoice={!!pricedInvoice}
+      sync={
+        isBusiness
+          ? () => task("Refreshing business", () => refresh(account, true))
+          : undefined
+      }
+    >
+      {content}
+    </Workspace>
   );
 }
