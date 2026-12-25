@@ -30,3 +30,5 @@ The project includes the application and reproducible tests. Use a disposable br
 Run `node tests/production.mjs release` after building. The browser test blocks a hashed wallet module across one and two page loads, checks the single automatic reload and manual recovery, preserves an inert payment fragment and validates the branded 404. A tab still running older code needs one manual reload to receive this update. Keep the full checkout link intact.
 
 With a live-only build, run `VITE_LIVE_ONLY=1 CHECK_BNB_LOGIN=1 node tests/production.mjs wallet` for the read-only BNB check and recurring schedule smoke test. It uses an ephemeral signer, a synthetic customer and an isolated browser profile. It reviews a draft without issuing an invoice. Set `BASE_URL` to the production origin to repeat the checks on the deployed client.
+
+Add `CHECK_BNB_BACKUP=1` to the read-only wallet test to simulate primary RPC failure and exercise real backup contract calls, the yield quote and redemption form. This does not validate historical note discovery. The public providers restrict log ranges. Verify full sync with the intended RPC before funding.

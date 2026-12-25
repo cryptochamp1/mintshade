@@ -59,7 +59,7 @@ try {
   await page.getByRole("link", { name: /Back to Mintshade/ }).click();
   assert.equal(new URL(page.url()).pathname, "/");
   assert.equal(
-    (await page.request.get(base + "/assets/missing-test.js")).status(),
+    (await page.goto(base + "/assets/missing-test.js")).status(),
     404,
   );
   console.log("PASS branded 404, return link and missing asset status");

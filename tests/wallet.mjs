@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import assert from "node:assert/strict";
 const networkCheck = process.env.CHECK_BNB_LOGIN === "1";
+const checkBackup = networkCheck && process.env.CHECK_BNB_BACKUP === "1";
 let primaryCalls = 0,
   backupCalls = 0;
 const signer = privateKeyToAccount(generatePrivateKey());
@@ -50,6 +51,11 @@ try {
       [defaultRpc, backupRpc].some((endpoint) => url.startsWith(endpoint))
     ) {
       if (request.method() === "OPTIONS") return r.continue();
+      if (checkBackup && url.startsWith(defaultRpc)) {
+        primaryCalls++;
+        return r.fulfill({ status: 403, body: "Simulated primary outage" });
+      }
+      if (url.startsWith(backupRpc)) backupCalls++;
       if (
         [
           "eth_chainId",
@@ -127,6 +133,23 @@ try {
       "No successful browser RPC reads",
     );
     console.log("PASS browser keystore check and unsynced balance", responses);
+    if (checkBackup) {
+      assert(primaryCalls > 0 && backupCalls > 0);
+      const action = (name) =>
+        p
+          .locator(".wallet-nav")
+          .getByRole("button", { name, exact: true })
+          .click();
+      await action("Earn");
+      await p.getByText("USDT per ppUSDT", { exact: true }).waitFor();
+      await p.getByText("Amount · USDT", { exact: true }).first().waitFor();
+      await action("Redeem");
+      await p.getByLabel("Recipient on BNB Chain").waitFor();
+      await p.getByText("Amount · ppUSDT", { exact: true }).first().waitFor();
+      console.log(
+        "PASS backup contract reads, yield quote and redemption fields",
+      );
+    }
     // This disposable browser profile can only sign the derivation message.
     // The schedule stays in the encrypted browser book. No invoice is issued.
     await click("Customers");
