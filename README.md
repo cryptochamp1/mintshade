@@ -2,6 +2,8 @@
 
 Private stablecoin payments for small businesses. This is an experimental BNB Chain integration and a local commerce demo. Use sample data in the demo. Do not entrust this build with production funds.
 
+[Open Mintshade](https://mintshade.vercel.app) · [Production checks](docs/checks.md)
+
 ## Features
 
 [Vercel and Neon](docs/vercel.md) · [Merchant guide](docs/merchant.md) · [Invoice operations](docs/settlement.md) · [Team API](API.md) · [Android and iOS](mobile/README.md)
