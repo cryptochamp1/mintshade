@@ -1,0 +1,17 @@
+.local
+.env*
+.git
+node_modules
+build
+dist
+mobile
+tests
+.vercel
+*.db*
+*.pem
+*.key
+*.keystore
+*.jks
+*.apk
+*.ipa
+*.log

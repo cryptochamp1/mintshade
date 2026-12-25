@@ -1,0 +1,26 @@
+{
+  "priceUSDT": "39.00",
+  "quotedShares": "38.750915900823935957",
+  "quoteBlock": "141229893",
+  "chainId": 56,
+  "blockNumber": "141229946",
+  "circuit": "transact_1x2",
+  "address": "0x2b77560931C0E502e07a1Ed6deEa6595C49b78d4",
+  "selector": "0xc542c93b",
+  "valid": true,
+  "method": "eth_call",
+  "syntheticRoots": true,
+  "transactionSent": false,
+  "relay": "simulated",
+  "receipt": "simulated",
+  "syntheticFeePPUSDT": "0.025",
+  "verifiedDelivery": "Local two-session browser test with SQLite and a simulated relay and receipt",
+  "signedLiveQuotesChecked": [
+    "BNB Chain transfer",
+    "BNB Chain withdrawal"
+  ],
+  "reproduce": [
+    "npm run verify:invoice",
+    "npm run verify:relay"
+  ]
+}

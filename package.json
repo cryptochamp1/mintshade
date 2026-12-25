@@ -1,0 +1,58 @@
+{
+  "name": "mintshade",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "circuits": "node --use-env-proxy --use-system-ca scripts/circuits.mjs --fetch",
+    "prebuild": "node scripts/circuits.mjs",
+    "android": "bash mobile/android/build.sh",
+    "verify:bnb": "node --use-env-proxy --use-system-ca scripts/verify-bnb.mjs",
+    "test": "npm run test:orders && node tests/copilot-ui.mjs && node tests/production.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:orders": "npm run test:unit && node tests/private-flow.mjs",
+    "test:transfer": "node tests/transfer-proof.mjs",
+    "verify:invoice": "node --use-env-proxy --use-system-ca tests/private-flow.mjs --verify-bnb",
+    "start": "node server/start.mjs",
+    "test:unit": "node --test tests/router.mjs tests/store.mjs tests/paymentTerms.mjs tests/sdk-reconciliation.mjs tests/private-service.mjs tests/team.mjs tests/copilot.mjs tests/business.mjs tests/relay.mjs mobile/android/bridge.test.mjs",
+    "verify:relay": "CHECK_LIVE_QUOTES=1 node --use-env-proxy --use-system-ca --test tests/relay.mjs",
+    "build:vercel": "npm run circuits && npm run build",
+    "test:neon": "node tests/neon.mjs",
+    "db:check": "node scripts/check-db.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:import": "node scripts/import-sqlite.mjs",
+    "test:postgres": "node tests/postgres.mjs"
+  },
+  "dependencies": {
+    "@0xbow/privacy-pools-v2-sdk": "1.1.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@neondatabase/serverless": "1.2.2",
+    "@privy-io/js-sdk-core": "0.83.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vercel/functions": "4.0.8",
+    "@vitejs/plugin-react": "^5.2.0",
+    "lucide-react": "^1.96.0",
+    "pg": "8.23.1",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "viem": "2.57.8",
+    "vite": "^7.3.8",
+    "vite-plugin-node-polyfills": "^0.28.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

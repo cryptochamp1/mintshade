@@ -1,0 +1,295 @@
+.ms-assist,
+.ms-assist * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.ms-assist {
+  --ms-ink: #073d30;
+  --ms-secondary: #516b64;
+  color: #102e25;
+  overflow-wrap: anywhere;
+}
+.ms-assist p,
+.ms-assist small {
+  color: var(--ms-secondary);
+}
+.ms-assist p {
+  line-height: 1.55;
+}
+.ms-assist button,
+.ms-assist .link {
+  white-space: normal;
+  text-align: left;
+  height: auto;
+  line-height: 1.35;
+  min-height: 40px;
+  padding-block: 9px;
+}
+.ms-assist .link {
+  min-height: 30px;
+  padding-block: 4px;
+}
+.ms-assist .field {
+  display: grid;
+  gap: 7px;
+}
+.ms-assist .field textarea {
+  width: 100%;
+  height: 98px;
+  resize: vertical;
+}
+.ms-assist .field input,
+.ms-assist .field select {
+  width: 100%;
+}
+.ms-assist .ms-error {
+  color: #8e3e18;
+  font-size: 13px;
+}
+.ms-assist .ms-column,
+.ms-assist.ms-page,
+.ms-assist .ms-cardlet {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+.ms-assist .ms-compact {
+  gap: 5px;
+}
+.ms-assist .ms-column h2 + p {
+  margin-top: 7px;
+}
+.ms-assist .ms-banner,
+.ms-assist .ms-title,
+.ms-assist .ms-badge,
+.ms-assist .ms-choices,
+.ms-assist .ms-actions,
+.ms-assist .ms-row,
+.ms-assist .ms-suggestions,
+.ms-assist .ms-feature,
+.ms-assist .ms-choice,
+.ms-assist.ms-inline summary,
+.ms-assist.ms-exposure strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ms-assist .ms-actions,
+.ms-assist .ms-row,
+.ms-assist .ms-banner {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ms-assist .ms-banner {
+  border-radius: 18px;
+  background: linear-gradient(112deg, #063d30, #07624f);
+  padding: 24px;
+  color: #f7fffc;
+  gap: 16px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.ms-assist .ms-banner:after {
+  content: "";
+  position: absolute;
+  right: 14%;
+  border: 1px solid #a2e8c539;
+  border-radius: 50%;
+  width: 23rem;
+  aspect-ratio: 1;
+  box-shadow:
+    0 0 0 25px #c2ffed0a,
+    0 0 0 50px #c2ffed09,
+    0 0 0 75px #c2ffed08;
+  pointer-events: none;
+  z-index: -1;
+}
+.ms-assist .ms-title {
+  gap: 15px;
+}
+.ms-assist .ms-title small {
+  color: #adf2d5;
+  font-weight: 570;
+  margin-bottom: 4px;
+}
+.ms-assist .ms-title h2 {
+  font-size: clamp(18px, 2.2vw, 24px);
+  line-height: 1.1;
+}
+.ms-assist .ms-icon {
+  display: grid;
+  place-items: center;
+  background: #d6ffef;
+  color: var(--ms-ink);
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  flex: none;
+}
+.ms-assist .ms-icon svg {
+  width: 26px;
+  height: 26px;
+}
+.ms-assist .ms-badge {
+  border: 1px solid #a4ddcb3d;
+  background: #082d2661;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 7px 11px;
+  border-radius: 99px;
+}
+.ms-assist .ms-badge svg {
+  width: 15px;
+  height: 15px;
+}
+.ms-assist .ms-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(255px, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.ms-assist .ms-duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ms-assist .ms-choices,
+.ms-assist .ms-suggestions {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.ms-assist .ms-choices button,
+.ms-assist .ms-suggestions button {
+  font-size: 13px;
+  padding-inline: 13px;
+}
+.ms-assist .ms-choices button[aria-pressed="true"] {
+  background: #d8f6e9;
+  color: #07533c;
+  border-color: #b7e6d3;
+}
+.ms-assist .ms-suggestions button {
+  min-height: 34px;
+  padding-block: 7px;
+  background: #f3faf7;
+  font-weight: 520;
+  color: #07644d;
+}
+.ms-assist .ms-cardlet,
+.ms-assist.ms-inline,
+.ms-assist.ms-exposure {
+  background: #f0faf6;
+  border: 1px solid #c9e8dc;
+  border-radius: 14px;
+  padding: 16px;
+  gap: 9px;
+}
+.ms-assist .ms-cardlet strong {
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: -0.44px;
+  color: var(--ms-ink);
+}
+.ms-assist .ms-cardlet p {
+  font-size: 13px;
+}
+.ms-assist .ms-cardlet .link {
+  align-self: start;
+}
+.ms-assist .ms-feature {
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ms-assist .ms-feature svg,
+.ms-assist .ms-rail svg,
+.ms-assist .ms-check svg {
+  color: #007956;
+}
+.ms-assist .ms-check {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+.ms-assist.ms-inline summary {
+  font-size: 13px;
+  color: var(--green);
+  font-weight: 630;
+}
+.ms-assist.ms-inline summary svg:last-child {
+  margin-left: auto;
+  width: 15px;
+}
+.ms-assist.ms-inline[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.ms-assist.ms-inline {
+  padding: 13px;
+}
+.ms-assist.ms-inline .ms-column {
+  gap: 12px;
+  margin-top: 13px;
+}
+.ms-assist.ms-inline .ms-cardlet {
+  background: white;
+  font-size: 13px;
+  padding: 12px;
+}
+.ms-assist.ms-exposure {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+.ms-assist.ms-exposure strong {
+  font-weight: 640;
+}
+.ms-assist.ms-exposure.caution {
+  background: #fff9ef;
+  border-color: #eedcb6;
+}
+.ms-assist.ms-exposure.caution small {
+  color: #845219;
+}
+.ms-assist.ms-exposure .link {
+  justify-self: start;
+}
+@media (max-width: 1020px) {
+  .ms-assist .ms-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 580px) {
+  .ms-assist .ms-title {
+    gap: 10px;
+  }
+  .ms-assist .ms-banner {
+    padding: 17px;
+    gap: 12px;
+  }
+  .ms-assist .ms-badge {
+    padding: 5px 9px;
+  }
+  .ms-assist .ms-duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ms-assist .ms-choices button {
+    font-size: 12px;
+    padding: 8px 11px;
+    min-height: 36px;
+  }
+  .ms-assist .ms-choices button svg {
+    height: 15px;
+    width: 15px;
+  }
+  .ms-assist .ms-column {
+    gap: 15px;
+  }
+  .ms-assist .ms-actions button.primary {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+}

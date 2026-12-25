@@ -1,0 +1,59 @@
+.ms-team,
+.ms-team > section,
+.ms-team .team-review,
+.ms-team .team-issued {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ms-team * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ms-team > section {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.ms-team .team-bar,
+.ms-team .team-clip,
+.ms-team .team-bar b {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ms-team .team-bar b {
+  justify-content: flex-start;
+}
+.ms-team .team-issued,
+.ms-team .team-review,
+.ms-team .team-success {
+  padding: 14px;
+  background: #eefaf4;
+  color: #085841;
+  border-radius: 14px;
+}
+.ms-team .team-scroll {
+  max-height: 290px;
+  overflow: auto;
+}
+.ms-team .team-scroll > .team-bar {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.ms-team .team-clip input {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.ms-team button {
+  min-height: 40px;
+  height: auto;
+  padding-block: 9px;
+  white-space: normal;
+}
+.ms-team small {
+  color: #506a61;
+}
