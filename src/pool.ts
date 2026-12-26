@@ -1,3 +1,11 @@
+import {
+  aspUrl,
+  entrypoint,
+  keystore,
+  deploymentBlock,
+  maxHistoryRange,
+  readBscHistory,
+} from "./bscHistory.ts";
 import { bscTransport, defaultRpc, logPage } from "./bscRpc.mjs";
 import {
   checkSigner,
@@ -66,7 +74,7 @@ export {
   tokens,
   usdt,
 } from "./paymentTerms.ts";
-const rpcUrl = import.meta.env.VITE_BSC_RPC || defaultRpc;
+const rpcUrl = import.meta.env?.VITE_BSC_RPC || defaultRpc;
 
 // The SDK can request a full chain replay when the index is unavailable.
 // Don't start tens of thousands of calls to a public node or truncate history.
@@ -76,9 +84,9 @@ class WalletReads extends ViemRPCInteractor {
   ) {
     if (rpcUrl === defaultRpc) {
       const end = params.toBlock ?? BigInt(await this.getBlockNumber());
-      if (end - (params.fromBlock ?? 119401440n) >= 50000n) {
+      if (end - (params.fromBlock ?? deploymentBlock) >= maxHistoryRange) {
         throw Error(
-          "Full BNB history required. Retry when the index is available or use an archive RPC.",
+          "BNB history is outside the recent range. Reconnect to refresh the verified index.",
         );
       }
       return super.getLogsPaginated({ ...params, toBlock: end });
@@ -92,8 +100,8 @@ export async function quoteInvoice(usdt: string) {
 
 const deployment = {
   poolAddress: vault as Address,
-  entrypointAddress: "0xca1e072236D231130059eeA6Bfceb7F4e9a1F0C3",
-  keystoreAddress: "0x6E463391c79b7e1A88eF26E0B023f9A6C9938a71",
+  entrypointAddress: entrypoint,
+  keystoreAddress: keystore,
   aspRegistryAddress: "0x259C0BEa1d783c202509BD3b2688d23b8AEf58B0",
   relaySwapsAddress,
 } as const;
@@ -190,51 +198,84 @@ export async function unlock(provider: EIP1193Provider) {
     transport: bscTransport(rpcUrl),
   });
 
-  const session = await PoolSessionBuilder.fromConfig({
-    chainId: 56,
-    ownerAddress,
-    deployment,
-    deploymentBlock: toHex(119401440),
-    rpcUrl,
-    protocolKeys: { ...keys, revocableKeyIndex: "0x0" },
-    aspUrl: "https://api-v2.0xbow.io",
-    relayers: [relayer],
-    walletInteractor: { type: "EIP1193", provider },
-  })
-    .withRpcInteractor(
-      new WalletReads({
-        chunkSize: rpcUrl === defaultRpc ? logPage : undefined,
-        // The SDK pins viem 2.45. Its Chain type differs from the app's viem
-        // 2.57 type. Both use the same public RPC read methods.
-        publicClient: publicClient as unknown as ConstructorParameters<
-          typeof ViemRPCInteractor
-        >[0]["publicClient"],
-        minFromBlock: 119401440n,
-      }),
-    )
-    .withEncryptedStorage({
-      inner: {
-        get: <T>(key: string) => local.get<T>(sdkRecord(key)),
-        set: <T>(key: string, value: T) => local.set(sdkRecord(key), value),
-        delete: (key: string) => local.delete(sdkRecord(key)),
-        clear: () => local.clear(),
-      },
-      passphrase: keys.viewingPrivateKey,
+  type History = Awaited<ReturnType<typeof readBscHistory>>;
+  function buildSession(history?: History) {
+    return PoolSessionBuilder.fromConfig({
+      ...history,
+      chainId: 56,
+      ownerAddress,
+      deployment,
+      deploymentBlock: toHex(deploymentBlock),
+      rpcUrl,
+      protocolKeys: { ...keys, revocableKeyIndex: "0x0" },
+      aspUrl,
+      relayers: [relayer],
+      walletInteractor: { type: "EIP1193", provider },
     })
-    .withCircuitArtifacts(circuits)
-    .withSwapQuoteProvider(
-      new LiFiSwapQuoteProvider({ integrator: "mintshade" }),
+      .withRpcInteractor(
+        new WalletReads({
+          chunkSize: rpcUrl === defaultRpc ? logPage : undefined,
+          // The SDK pins viem 2.45. Its Chain type differs from the app's viem
+          // 2.57 type. Both use the same public RPC read methods.
+          publicClient: publicClient as unknown as ConstructorParameters<
+            typeof ViemRPCInteractor
+          >[0]["publicClient"],
+          minFromBlock: deploymentBlock,
+        }),
+      )
+      .withEncryptedStorage({
+        inner: {
+          get: <T>(key: string) => local.get<T>(sdkRecord(key)),
+          set: <T>(key: string, value: T) => local.set(sdkRecord(key), value),
+          delete: (key: string) => local.delete(sdkRecord(key)),
+          clear: () => local.clear(),
+        },
+        passphrase: keys.viewingPrivateKey,
+      })
+      .withCircuitArtifacts(circuits)
+      .withSwapQuoteProvider(
+        new LiFiSwapQuoteProvider({ integrator: "mintshade" }),
+      )
+      .withYieldDeployment({
+        ppRouter: router,
+        ppUSDC: share,
+        ppUSDCDecimals: 18,
+        underlying: usdt,
+        underlyingDecimals: 18,
+        underlyingSymbol: "USDT",
+        zap: "0xc0FBB5D5936a6f089C1B30Ff0Fd0BEAd27b9F766",
+      })
+      .create();
+  }
+  // A temporary snapshot failure must not lock users out of their encrypted
+  // records. Retry before proving. An explicit archive RPC can replay directly.
+  const sharedRpc = rpcUrl === defaultRpc;
+  const initial = sharedRpc
+    ? await readBscHistory(publicClient).catch(() => undefined)
+    : undefined;
+  let session = await buildSession(initial);
+  async function ensureHistory() {
+    if (!sharedRpc) return;
+    const state = session.exportStateLeafCache();
+    const keys = session.exportKeystoreLeafCache();
+    const head = await publicClient.getBlockNumber({ cacheTime: 0 });
+    if (
+      state &&
+      keys &&
+      [state, keys].every(
+        (cache) =>
+          cache.toBlock <= head && head - cache.toBlock < maxHistoryRange,
+      )
     )
-    .withYieldDeployment({
-      ppRouter: router,
-      ppUSDC: share,
-      ppUSDCDecimals: 18,
-      underlying: usdt,
-      underlyingDecimals: 18,
-      underlyingSymbol: "USDT",
-      zap: "0xc0FBB5D5936a6f089C1B30Ff0Fd0BEAd27b9F766",
-    })
-    .create();
+      return;
+    const history = await readBscHistory(publicClient).catch(() => {
+      throw Error(
+        "BNB history could not be verified. Retry review shortly. No transaction was sent.",
+      );
+    });
+    await check();
+    session = await buildSession(history);
+  }
   async function prepare(
     mode: string,
     token: keyof typeof tokens,
@@ -351,6 +392,7 @@ export async function unlock(provider: EIP1193Provider) {
         },
       };
     }
+    await ensureHistory();
     const notes = (await session.exportAccount()).notes;
     const note = selectNote(
       receiptCommitment
@@ -612,7 +654,15 @@ export async function unlock(provider: EIP1193Provider) {
     }
     throw Error("Unsupported operation.");
   }
-  return { ownerAddress, session, prepare, check, orderKey };
+  return {
+    ownerAddress,
+    get session() {
+      return session;
+    },
+    prepare,
+    check,
+    orderKey,
+  };
 }
 export type Account = Awaited<ReturnType<typeof unlock>>;
 // Offline demonstration with fresh synthetic witness fields. Never submitted.
