@@ -65,17 +65,40 @@ Open **Treasury → Invoice defaults** or choose payment options when quoting a 
 
 Mixed routes require a separate merchant confirmation and BNB for gas. Delivery follows verified payment, independent of conversion. The merchant needs registration for pool operations. Deposits must buy at least 10 shares. Shares have a variable USDT redemption value. See [invoice operations](docs/settlement.md) for verification, disclosure and recovery limits.
 
+## Selling through Products
+
+Open **Launch app → Products** (on a phone, **More → Products**). Pick a type, fill in the product name, merchant and USDT price, review the payment options, create a quote and use **Back up & share**. Send a fresh private link to each buyer. To reuse an item choose **New checkout**. The demo shop is separate.
+
+| Type | What to expect |
+| --- | --- |
+| Digital download | Attach one document, ZIP, image, design, audio or video file up to 104,857,600 bytes. For bundles, upload a ZIP. Finish the encrypted upload on the original device. |
+| License key | Paste up to 100 distinct keys, one per line. Each new order reserves the next unused key. The merchant wallet releases it after verifying payment. |
+| Access link | Use an HTTPS URL. A buyer can copy or open it after verification. That site controls access and may see the buyer’s IP address. |
+| Service | The buyer supplies a contact and brief. Deliver the work, then mark it complete. |
+| Physical product | Set total stock and include shipping in the price. Each checkout reserves one item. Read the encrypted address and record a shipment with optional tracking. Arrange shipping yourself. |
+| Donation | Accept the suggested amount or review a donor’s request for a different amount. Issue a new signed quote on the same link before they pay. |
+
+Keys and stock are held while a checkout is outstanding. Expired quotes can be refreshed or canceled to release inventory. Never reuse a reserved payment attempt. After creating a product, keep a current encrypted backup. Browser file delivery works on desktop and mobile. The existing Android test shell directs buyers to their browser for large downloads.
+
+### Encrypted storage setup
+
+Run `npm run db:migrate` with the schema owner, grant the runtime role SELECT, INSERT and UPDATE on `mintshade.fulfillment`, and run `npm run db:check`. Connect a **private** Vercel Blob store with server-only `BLOB_READ_WRITE_TOKEN`. Development defaults to local encrypted chunks. On Vercel a missing token never falls back to local storage. `STORE_BYTE_BUDGET` defaults to 850,000,000 bytes for original file allocations across the pilot. Repeated sales reuse the original encrypted data. Monitor capacity and traffic, rate-limit the order endpoint and arrange retention before opening public registration. Unfinished uploads count toward the budget. There is no automatic purge of customer files.
+
+Files are encrypted in the browser with a fresh key and independent AES-GCM authentication for each 3,000,000-byte part. Downloads require the buyer credential and a delivered order. Browser backups include keys and references for these uploads, not a second copy of the file. Keep originals. The service can observe size, order state, timing, repeated asset references and fulfillment mode. Customer details use a per-order merchant public key and are sent encrypted when the buyer confirms, before the transaction is submitted. A canceled wallet prompt may leave those details with the merchant. Anyone holding the checkout link can collect the purchased item after delivery. Only the merchant can decrypt the buyer’s shipping address or brief.
+
+Use `node tests/products.mjs --max` after a build for an isolated full-size transfer with simulated receipts. `node tests/products-ui.mjs` exercises the editors with a disposable signer and blocks transactions. Never use a funded account for these tests.
+
 ## Private invoice workflow
 
 Use two separate browser profiles on the same origin and a compatible wallet in each. This flow targets **BNB Chain mainnet**. Creating a request requires a wallet signature but no on-chain payment. Registration, funding, transfers and redemption can move real funds. This prototype has not been independently audited. Use the offline checks above for evaluation.
 
-1. Select **New private invoice** in Overview, Payments or Store. Set the merchant name, description and USDT price. Choose a manual service or attach a PDF, TXT, PNG, JPG or WebP file of up to 1 MB. The direct form keeps these details out of the demo shop. A demo product can also supply a price and title, with manual fulfillment only. Never attach confidential files to public demo listings.
+1. Select **New private invoice** in Overview, Payments or Store. Set the merchant name, description and USDT price. Choose manual delivery or attach a supported file up to 100 MB. The direct form keeps these details out of the demo shop. A demo product can also supply a price and title, with manual fulfillment only. Never attach confidential files to public demo listings.
 2. Open the live wallet, connect, and select **Get live quote**. The app reads ppUSDT previewDeposit and PPRouter quoteWithdraw at one block. It fixes the number of yield-bearing shares for at most ten minutes. An invoice price, a share amount, relay fees and eventual redemption value are different quantities. Review all of them.
-3. Create the request. Use **Back up & share**, choose a strong unique password, and confirm the encrypted JSON downloaded successfully before sharing. The backup includes wallet notes, payment request secrets, encrypted order records, attachment and order access credentials. Keep a new backup after each change. Reopen **Private orders** using the same origin and wallet. Use **Recovery** on a fresh profile with the original signer and password to restore. A wallet signature alone cannot restore the private request slots. Older links without a deadline and order credentials must be reissued.
+3. Create the request. Use **Back up & share**, choose a strong unique password, and confirm the encrypted JSON downloaded successfully before sharing. The backup includes wallet notes, payment request secrets, encrypted order records, order access credentials, legacy attachments and the keys to hosted files. Keep originals separately. Keep a new backup after each change. Reopen **Private orders** using the same origin and wallet. Use **Recovery** on a fresh profile with the original signer and password to restore. A wallet signature alone cannot restore the private request slots. Older links without a deadline and order credentials must be reissued.
 4. Send the private link to one buyer over a trusted channel. A localhost link works only on that computer. Cross-device checkout requires the same private order service and client on a trusted HTTPS origin. The merchant name is self-reported. Check it and the order code separately. A modified link will fail the server digest check.
 5. For private payments, a buyer needs a registered account and one screened note sufficient for the full amount plus relay fees. Registration does not pay an invoice. Sync notes before review. Funding from public USDT through Earn is a separate public, yield-bearing operation. Fund and finish screening before requesting a short-lived quote. Review and confirm the relay payment only once.
 6. Open **Private orders → Sync & verify payments**. The merchant wallet discovers the encrypted note. The application checks request ID, ownership, slot, asset, exact amount, commitment, note status and the absence of attribution to another request. It verifies the BNB receipt, pool address, event tag, actual transfer output and three confirmations including the mined block. The latest block hash must match the receipt’s block at its height. If the note is still pending, sync later. A submitted status or buyer screenshot cannot release a file.
-7. Once verified, a file is encrypted and delivered when the merchant client is online. The buyer can return to the same link to retrieve it. For a manual service, provide the service first and select **Confirm manual delivery**. That button records fulfillment. It cannot perform the service itself.
+7. Once verified, the merchant client releases the encrypted delivery. The buyer can return to the same link to retrieve it. For a manual service, provide the service first and select **Confirm manual delivery**. That button records fulfillment. It cannot perform the service itself.
 
 ### Order safety and recovery
 

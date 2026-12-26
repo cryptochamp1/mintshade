@@ -7,8 +7,12 @@ export function base64(data: Uint8Array) {
     result += String.fromCharCode(...data.subarray(i, i + 16384));
   return btoa(result);
 }
-export const bytes = (value: string) =>
-  Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+export function bytes(value: string) {
+  const raw = atob(value);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) output[i] = raw.charCodeAt(i);
+  return output;
+}
 export const digest = async (value: string) =>
   Array.from(
     new Uint8Array(await crypto.subtle.digest("SHA-256", utf.encode(value))),
@@ -23,7 +27,10 @@ async function db() {
     r.onblocked = () => reject(Error("Close other app windows and try again."));
   });
 }
-async function encryptedFile(key: string, value?: Uint8Array<ArrayBuffer>) {
+export async function encryptedFile(
+  key: string,
+  value?: Uint8Array<ArrayBuffer>,
+) {
   if (typeof indexedDB === "undefined") {
     if (typeof window !== "undefined")
       throw Error(

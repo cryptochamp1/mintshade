@@ -67,7 +67,7 @@ export async function unlock(){
 export const checkDemoProof=()=>{};
 `;
 const result = await build({
-  external: ["/shore.webp"],
+  external: ["/shore.webp", "/mint-lake.webp"],
   entryPoints: ["src/main.tsx"],
   write: false,
   jsx: "automatic",
@@ -440,7 +440,7 @@ try {
       return p;
     }
     const m = await page(false);
-    await m.goto(url);
+    await m.goto(url + "/#demo");
     await click(m, "New private invoice");
     const item = file ? "Private design pack" : "Private coaching";
     await m.getByLabel("Payment for").fill(item);
@@ -767,16 +767,19 @@ try {
       await click(m, "Store writer");
       await m.getByLabel("Public product name").fill("Monthly kit");
       await click(m, "Review product");
+      if (await m.locator(".kind-chooser").count())
+        await m.locator("[data-kind=digital]").click();
+      await m.locator(".product-extra summary").click();
       await m.getByLabel("Merchant name").fill("Studio");
       await m.getByLabel("Amount (USDT)").fill("39");
       await m.getByLabel("Private merchant note").fill("Canary per-buyer note");
-      await m.locator("dialog select").selectOption("File");
+
       await m.locator("dialog input[type=file]").setInputFiles({
         name: "pack.txt",
         mimeType: "text/plain",
         buffer: Buffer.from("reusable contents"),
       });
-      await click(m, "Review private invoice");
+      await click(m, "Review checkout");
       await click(m, "Get live quote");
       await click(m, "Create private payment request");
       await wait(m, "Monthly kit");

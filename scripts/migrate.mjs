@@ -4,10 +4,14 @@ const db = postgres(
   process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL,
 );
 try {
-  const sql = readFileSync(
-    new URL("../migrations/001_initial.sql", import.meta.url),
-    "utf8",
-  );
+  const sql = ["001_initial", "002_fulfillment"]
+    .map((name) =>
+      readFileSync(
+        new URL("../migrations/" + name + ".sql", import.meta.url),
+        "utf8",
+      ),
+    )
+    .join("\n");
   const client = await db.pool.connect();
   try {
     await client.query("BEGIN");

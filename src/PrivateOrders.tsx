@@ -1,9 +1,11 @@
+import { automatic, labels } from "./products";
+import { CustomTip, Delivered } from "./Delivery";
 import { verifyPublic } from "./publicPayment";
 import { useEffect, useRef, useState } from "react";
 import {
   Bell,
-  CheckCircle2,
   FileDown,
+  CheckCircle2,
   RefreshCw,
   Search,
   Share2,
@@ -100,8 +102,14 @@ export function Terms({
           value={date(link.deadline)}
         />
         <Line
-          label="Delivery"
-          value={link.file ? "Encrypted file" : "Merchant confirmation"}
+          label={link.product ? "Product" : "Delivery"}
+          value={
+            link.product
+              ? labels[link.product]
+              : link.file
+                ? "Encrypted file"
+                : "Merchant confirmation"
+          }
         />
       </div>
       {!masked && (link.block || rounded) && (
@@ -370,6 +378,14 @@ export function BuyerOrder({
       {status === "Open" && (
         <>
           <Identity link={link} state={state!} />
+          {state?.pending && (
+            <div className="note">
+              Waiting for the encrypted upload to finish.
+            </div>
+          )}
+          {link.product === "donation" && !state?.identityChanged && !error && (
+            <CustomTip link={link} />
+          )}
           <details>
             <summary>What stays private?</summary>
             <p>
@@ -379,8 +395,8 @@ export function BuyerOrder({
               amount from public chain observers. Timing, public tags, relay
               fees, funding deposits and exits can still be visible. The order
               service sees order status and connection metadata. Anyone with
-              this link can see the invoice and collect the delivered file. Keep
-              it private.
+              this link can see the invoice and collect the delivery. Keep it
+              private.
             </p>
           </details>
         </>
@@ -388,7 +404,11 @@ export function BuyerOrder({
       {status === "Expired" &&
         (link.price && !state?.canceled ? (
           <div className="note stack">
-            <strong>The quote expired. Your invoice total is unchanged.</strong>
+            <strong>
+              {link.product === "donation"
+                ? "Waiting for a fresh donation quote."
+                : "The quote expired. Your invoice total is unchanged."}
+            </strong>
             {requested || state?.requested ? (
               <p>
                 Fresh quote requested. This page updates when the merchant
@@ -429,7 +449,11 @@ export function BuyerOrder({
         <>
           <h2 className="green">
             <CheckCircle2 />
-            {status === "Delivered" ? "Delivered" : "Verified by merchant"}
+            {status === "Delivered"
+              ? link.product === "physical"
+                ? "Shipped"
+                : "Delivered"
+              : "Verified by merchant"}
           </h2>
           <small>
             Merchant confirmation · {date(state!.updatedAt)} · Keep this access
@@ -438,16 +462,8 @@ export function BuyerOrder({
           {status === "Verified" && (
             <p>Awaiting delivery. This page checks automatically.</p>
           )}
-          {file && (
-            <a
-              className="button primary"
-              href={file.file}
-              download={file.filename}
-            >
-              <FileDown />
-              Download {file.filename}
-            </a>
-          )}
+          {link.product === "donation" && <p>Thank you for your support.</p>}
+          {file && <Delivered key={link.code} link={link} item={file} />}
           <Receipt link={link} state={state!} />
         </>
       )}
@@ -683,6 +699,7 @@ export function PrivateOrder({
     [error, fail] = useState(""),
     [working, wait] = useState(false),
     [password, pass] = useState("");
+  const [tracking, track] = useState("");
   const [showQR, toggle] = useState(false);
   useEffect(() => {
     if (masked) toggle(false);
@@ -754,7 +771,12 @@ export function PrivateOrder({
   }, [published, status?.publicHash, state, snapshot]);
   useEffect(() => {
     if (!status) return;
-    const { latest: _checkout, payload: _file, ...safe } = status;
+    const {
+      latest: _checkout,
+      payload: _file,
+      details: _details,
+      ...safe
+    } = status;
     onStatus?.(sale.code, safe);
   }, [status]);
   useEffect(() => {
@@ -824,7 +846,23 @@ export function PrivateOrder({
           <p>{sale.invoice.offer.internalNote}</p>
         </details>
       )}
-      {status?.requested && (
+      {!masked && status?.details && (
+        <details className="private-delivery">
+          <summary>
+            {link.product === "physical"
+              ? "Encrypted shipping details"
+              : "Encrypted project brief"}
+          </summary>
+          <p>{status.details}</p>
+        </details>
+      )}
+      {status?.suggested && !masked && (
+        <div className="note">
+          Requested donation · {status.suggested.toFixed(2)} USDT. Review the
+          new amount before issuing a quote.
+        </div>
+      )}
+      {status?.requested && !status.suggested && (
         <div className="note">
           Your buyer requested a fresh quote. Renew this order to keep the same
           link.
@@ -845,6 +883,8 @@ export function PrivateOrder({
       {!published && !expired && (
         <>
           <p>
+            {sale.invoice?.offer.asset &&
+              "Keep your original file. Backups store its key and reference. Finish the upload on this device. "}
             Save an encrypted backup before sharing. It contains your notes,
             this invoice and the information needed to collect payments and
             deliver files. Keep the password separately.
@@ -873,46 +913,66 @@ export function PrivateOrder({
           </button>
         </>
       )}
-      {published && state === "Open" && !expired && !error && (
-        <>
-          <small>
-            Keep the encrypted download safe. Share only with your buyer. Anyone
-            with this link can collect the delivery.
-          </small>
-          {["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) && (
+      {published &&
+        state === "Open" &&
+        !status?.pending &&
+        !expired &&
+        !error && (
+          <>
             <small>
-              Local preview · This link only works in another browser on this
-              computer. Other devices need the same service on a trusted HTTPS
-              origin.
+              Keep the encrypted download safe. Share only with your buyer.
+              Anyone with this link can collect the delivery.
             </small>
-          )}
-          {masked ? (
-            <small>Show amounts to view or share this payment link.</small>
-          ) : (
-            <CopyBox value={url} label="Copy payment link" />
-          )}
-          <div className="buttons">
-            {!masked && new TextEncoder().encode(url).length <= 2100 && (
-              <button onClick={() => toggle(!showQR)}>
-                {showQR ? "Hide QR" : "Show QR code"}
-              </button>
+            {["localhost", "127.0.0.1", "[::1]"].includes(
+              location.hostname,
+            ) && (
+              <small>
+                Local preview · This link only works in another browser on this
+                computer. Other devices need the same service on a trusted HTTPS
+                origin.
+              </small>
             )}
-            <button
-              disabled={disabled}
-              onClick={() =>
-                run(async () => set(await service(link, "cancel", { sale })))
-              }
-            >
-              Cancel request
-            </button>
-          </div>
-          {!masked && showQR && (
-            <div className="qr">
-              <QRCodeSVG size={340} value={url} level="M" />
+            {masked ? (
+              <small>Show amounts to view or share this payment link.</small>
+            ) : (
+              <CopyBox value={url} label="Copy payment link" />
+            )}
+            <div className="buttons">
+              {!masked && new TextEncoder().encode(url).length <= 2100 && (
+                <button onClick={() => toggle(!showQR)}>
+                  {showQR ? "Hide QR" : "Show QR code"}
+                </button>
+              )}
+              <button
+                disabled={disabled}
+                onClick={() =>
+                  run(async () => set(await service(link, "cancel", { sale })))
+                }
+              >
+                Cancel request
+              </button>
             </div>
-          )}
-        </>
-      )}
+            {!masked && showQR && (
+              <div className="qr">
+                <QRCodeSVG size={340} value={url} level="M" />
+              </div>
+            )}
+          </>
+        )}
+      {published &&
+        state === "Expired" &&
+        !status?.canceled &&
+        sale.terms?.slot &&
+        !note && (
+          <button
+            disabled={disabled}
+            onClick={() =>
+              run(async () => set(await service(link, "cancel", { sale })))
+            }
+          >
+            Cancel and release reservation
+          </button>
+        )}
       {sale.invoice &&
         expired &&
         !error &&
@@ -928,11 +988,20 @@ export function PrivateOrder({
                   (await service(link, "read", { sale })).status !== "Expired"
                 )
                   throw Error("Check the previous request before reissuing.");
-                reissue({ ...sale.invoice!, renewCode: sale.code });
+                reissue({
+                  ...sale.invoice!,
+                  offer: {
+                    ...sale.invoice!.offer,
+                    price: status?.suggested ?? sale.invoice!.offer.price,
+                  },
+                  renewCode: sale.code,
+                });
               })
             }
           >
-            Refresh expired invoice
+            {status?.suggested
+              ? "Review donation amount"
+              : "Refresh expired invoice"}
           </button>
         )}
       {note && (
@@ -944,24 +1013,53 @@ export function PrivateOrder({
           View payment on BscScan
         </a>
       )}
-      {state === "Verified" && !link.file && (
-        <button
-          className="primary"
-          disabled={disabled}
-          onClick={() =>
-            run(async () => {
-              await account.check();
-              set(await reconcileOrder(account, sale, snapshot, true));
-            })
-          }
-        >
-          Confirm manual delivery
-        </button>
+      {state === "Verified" && !masked && link.product === "physical" && (
+        <Field name="Carrier and tracking reference (optional)">
+          <input
+            maxLength={160}
+            value={tracking}
+            onChange={(e) => track(e.target.value)}
+          />
+        </Field>
       )}
+      {state === "Verified" &&
+        (!masked || !link.inbox) &&
+        !link.file &&
+        !automatic(link.product) && (
+          <button
+            className="primary"
+            disabled={disabled}
+            onClick={() =>
+              run(async () => {
+                await account.check();
+                set(
+                  await reconcileOrder(
+                    account,
+                    sale,
+                    snapshot,
+                    true,
+                    undefined,
+                    tracking,
+                  ),
+                );
+              })
+            }
+          >
+            {link.product === "physical"
+              ? "Confirm shipment"
+              : link.product === "service"
+                ? "Mark service complete"
+                : "Confirm manual delivery"}
+          </button>
+        )}
       {state === "Delivered" && (
         <small>
           Delivered {date(status!.updatedAt)} ·{" "}
-          {link.file ? "Encrypted file released" : "Manually confirmed"}
+          {link.product
+            ? labels[link.product]
+            : link.file
+              ? "Encrypted file released"
+              : "Manually confirmed"}
         </small>
       )}
       {(state === "Verified" || state === "Delivered") && (
@@ -974,7 +1072,7 @@ export function PrivateOrder({
           )}
         </>
       )}
-      {published && !state && error && !expired && (
+      {published && ((!state && error) || status?.pending) && !expired && (
         <button
           disabled={disabled}
           onClick={() =>

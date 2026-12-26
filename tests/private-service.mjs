@@ -309,3 +309,64 @@ test("an opaque USDT reference survives immutable file delivery and submission r
     409,
   );
 });
+
+test("inventory cannot be double allocated, and cancellation releases an unused slot", async (t) => {
+  const { owner, buyer, call, defaults, id } = await fixture(t);
+  const terms = { mode: "details", slot: fresh() };
+  const second = fresh(16);
+  assert.equal((await call(owner, { ...defaults, terms })).code, 200);
+  assert.equal((await call(owner, { ...defaults, terms }, second)).code, 409);
+  assert.equal(
+    (await call(buyer, { action: "reserve", attempt: fresh(16) })).code,
+    400,
+  );
+  assert.equal((await call(owner, "cancel", id)).code, 200);
+  assert.equal((await call(owner, { ...defaults, terms }, second)).code, 200);
+  const details = randomBytes(130).toString("base64");
+  assert.equal(
+    (
+      await call(
+        buyer,
+        { action: "reserve", attempt: fresh(16), details },
+        second,
+      )
+    ).code,
+    200,
+  );
+  assert.equal((await call(owner, "read", second)).data.details, details);
+  assert.equal((await call(buyer, "read", second)).data.details, undefined);
+  assert.equal((await call(owner, "cancel", second)).code, 409);
+});
+
+test("encrypted uploads are bounded, owner-only, immutable and gated on delivery", async (t) => {
+  const { owner, buyer, call, defaults, id } = await fixture(t);
+  const asset = { id, proof: fresh(), size: 104857601 };
+  const terms = { mode: "standard", asset };
+  assert.equal((await call(owner, { ...defaults, terms })).code, 400);
+  asset.size = 100;
+  assert.equal((await call(owner, { ...defaults, terms })).data.pending, true);
+  const upload = {
+    action: "upload",
+    index: 0,
+    data: randomBytes(128).toString("base64"),
+  };
+  const download = { action: "download", index: 0 };
+  assert.equal((await call(buyer, upload)).code, 403);
+  assert.equal((await call(owner, { ...upload, index: 1 })).code, 400);
+  assert.equal((await call(owner, { ...upload, data: "QQ==" })).code, 400);
+  assert.equal(
+    (await call(buyer, { action: "reserve", attempt: fresh(16) })).code,
+    409,
+  );
+  assert.equal((await call(owner, upload)).code, 200);
+  await call(owner, { ...upload, data: randomBytes(128).toString("base64") });
+  await call(owner, "verify");
+  assert.equal((await call(buyer, download)).code, 403);
+  await call(owner, {
+    action: "deliver",
+    payload: randomBytes(80).toString("base64"),
+  });
+  assert.equal((await call(owner, download)).code, 403);
+  assert.equal((await call(buyer, download)).data.data, upload.data);
+  assert.equal((await call(owner, upload)).code, 403);
+});

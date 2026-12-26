@@ -46,7 +46,7 @@ const { outputFiles } = await build({
   bundle: true,
   write: false,
   platform: "browser",
-  external: ["/shore.webp"],
+  external: ["/shore.webp", "/mint-lake.webp"],
   define: { "process.env.NODE_ENV": '"production"' },
   outdir: "virtual",
 });

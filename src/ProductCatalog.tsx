@@ -1,8 +1,8 @@
+import { Picker, options } from "./ProductEditor";
+import { labels, type Product } from "./products";
 import { useState } from "react";
 import {
   ArrowUpRight,
-  FileLock2,
-  HandCoins,
   Link2,
   Package,
   Plus,
@@ -15,52 +15,6 @@ import type { Props, Row } from "./MerchantDesk";
 import { CopyBox, Modal } from "./ui";
 import { StoreTool } from "./Copilot";
 import "./catalog.css";
-
-function Parcel() {
-  return (
-    <svg
-      className="catalog-parcel"
-      viewBox="0 0 240 168"
-      fill="none"
-      stroke="#11684f"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <ellipse cx="120" cy="146" rx="77" ry="8" fill="#e8f7ef" stroke="none" />
-      <path
-        d="M48 122C6 119 21 83 68 62M172 45c56 0 59 37 22 47"
-        stroke="#68b89e"
-        strokeDasharray="2 6"
-      />
-      <path d="M68 84 50 62l53-19 17 21 17-21 53 19-18 22" fill="#e2faf0" />
-      <path d="m68 84 52-20 52 20v46l-52 21-52-21Z" fill="#48c799" />
-      <path d="M120 64v43" />
-      <g transform="rotate(9 122 63)">
-        <rect x="94" y="22" width="58" height="83" rx="6" fill="#a2efd2" />
-        <rect x="88" y="18" width="58" height="83" rx="6" fill="white" />
-        <path d="M98 33h36m-36 8h19" />
-        <path
-          d="M116 48q7 5 15 6v7q0 13-15 19-15-6-15-19v-7q8-1 15-6Z"
-          fill="#007956"
-        />
-        <path d="m109 63 5 5 9-10" stroke="white" strokeWidth="2.5" />
-      </g>
-      <path d="M68 84 120 104v47l-52-21Z" fill="#b7f5de" />
-      <path d="m120 104 52-20v46l-52 21Z" fill="#70ddb2" />
-      <path
-        d="m68 84 52 20-14 19-54-20ZM120 104l52-20 18 19-53 20Z"
-        fill="#effff8"
-      />
-      <path d="m80 123 13 5m-13 1 8 3" />
-      <path
-        d="M65 21q1 10 10 11-9 1-10 11-1-10-10-11 9-1 10-11Zm131 94q0 8 8 8-8 1-8 9-1-8-8-9 7 0 8-8Z"
-        fill="#62e4b0"
-      />
-      <path d="M172 20v9m-4-5h8M33 59v8m-4-4h8" stroke="#45b691" />
-    </svg>
-  );
-}
 
 const steps = [
   [
@@ -76,7 +30,7 @@ const steps = [
   [
     ShieldCheck,
     "Verify and deliver",
-    "Sync orders to verify payment. Files unlock automatically, or you can confirm manual delivery.",
+    "Sync orders to verify payment. Downloads, keys and links unlock after verification. Confirm services and shipping yourself.",
   ],
 ] as const;
 
@@ -104,7 +58,8 @@ export function Products({
   const query = text.trim().toLowerCase();
   const results = [...catalog.entries()].filter(
     ([, [{ link }]]) =>
-      (delivery === "all" || (link.file ? "file" : "manual") === delivery) &&
+      (delivery === "all" ||
+        (link.product ?? (link.file ? "digital" : "service")) === delivery) &&
       (link.title.toLowerCase().includes(query) ||
         link.store.toLowerCase().includes(query)),
   );
@@ -127,15 +82,20 @@ export function Products({
     <section className="catalog" aria-label="Product catalog">
       {catalog.size === 0 ? (
         <>
-          <div className="catalog-start">
-            <Parcel />
-            <h2>Create your first product</h2>
-            <p>
-              Sell a file or a service with a private checkout. Your first
-              payment request saves the product here for next time.
-            </p>
-            {actions}
+          <div className="catalog-bar">
+            <h2>What are you selling?</h2>
+            <button disabled={busy} onClick={() => write(true)}>
+              <Sparkles /> Store writer
+            </button>
           </div>
+          <p>
+            Choose a product type. Your first checkout saves it to your catalog.
+          </p>
+          <Picker
+            select={(product) => {
+              if (!busy) compose({ kind: "product", product });
+            }}
+          />
           <ol className="catalog-steps">
             {steps.map(([Icon, title, body]) => (
               <li key={title}>
@@ -180,8 +140,11 @@ export function Products({
               onChange={(e) => filter(e.target.value)}
             >
               <option value="all">All delivery types</option>
-              <option value="file">Encrypted file</option>
-              <option value="manual">Manual fulfillment</option>
+              {(Object.keys(labels) as Product[]).map((k) => (
+                <option key={k} value={k}>
+                  {labels[k]}
+                </option>
+              ))}
             </select>
             <button disabled={busy} onClick={() => go("Orders")}>
               Review orders <ArrowUpRight />
@@ -203,18 +166,39 @@ export function Products({
           )}
           {results.map(([key, items]) => {
             const { link, sale } = items[0];
-            const desc = sale.invoice?.offer.desc;
+            const o = sale.invoice!.offer;
+            const desc = o.desc;
+            const kind = link.product ?? (link.file ? "digital" : "service");
+            const Icon = options[kind][0];
             return (
               <article key={key} className="catalog-item">
                 <div className="catalog-info">
                   <span className="catalog-symbol">
-                    {link.file ? <FileLock2 /> : <HandCoins />}
+                    <Icon />
                   </span>
                   <div>
                     <h3>{link.title}</h3>
                     <small>
-                      {link.store} ·{" "}
-                      {link.file ? "Encrypted file" : "Manual fulfillment"}
+                      {link.store} · {labels[kind]}
+                      {kind === "license" &&
+                        " · " +
+                          Math.max(
+                            0,
+                            (o.codes?.length || 0) -
+                              1 +
+                              items.filter((x) => x.status === "Canceled")
+                                .length,
+                          ) +
+                          " keys left"}
+                      {kind === "physical" &&
+                        " · " +
+                          Math.max(
+                            0,
+                            (o.stock || 0) -
+                              items.filter((x) => x.status !== "Canceled")
+                                .length,
+                          ) +
+                          " left"}
                     </small>
                   </div>
                 </div>

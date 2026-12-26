@@ -1,3 +1,5 @@
+import { labels } from "./products";
+import { DetailsForm } from "./Delivery";
 import { phone, useMobileSession } from "./mobileSession";
 import { display } from "./earnPosition.ts";
 import { Options, Methods, StandardPayment } from "./Checkout";
@@ -174,7 +176,15 @@ export default function Live({
     state && expired && state.status === "Open"
       ? { ...state, status: "Expired" as const }
       : state;
+  const [delivery, setDelivery] = useState<{
+    fragment: string;
+    value: string;
+  }>();
+  const details =
+    delivery?.fragment === link?.currentFragment ? delivery?.value : undefined;
   const payable =
+    !checkout?.pending &&
+    (!link?.inbox || !!details) &&
     !!link &&
     !readError &&
     !checkout?.identityChanged &&
@@ -275,10 +285,12 @@ export default function Live({
           old[code] &&
           old[code].updatedAt === s.updatedAt &&
           old[code].status === s.status &&
-          old[code].requested === s.requested
+          old[code].requested === s.requested &&
+          old[code].pending === s.pending &&
+          old[code].canceled === s.canceled
         )
           return old;
-        const { payload, latest, ...summary } = s;
+        const { payload, latest, details: _private, ...summary } = s;
         return { ...old, [code]: summary };
       }),
     [],
@@ -416,6 +428,24 @@ export default function Live({
       kind: "product",
       store: sale.invoice.store,
       item: {
+        product: product.product,
+        asset: product.asset,
+        access: product.access,
+        codes: product.codes
+          ? Array.from(
+              new Set([
+                ...product.codes.slice(1),
+                ...sales.flatMap((s) =>
+                  s.invoice?.offer.id === product.id &&
+                  states[s.code]?.canceled &&
+                  s.invoice.offer.codes?.length
+                    ? [s.invoice.offer.codes[0]]
+                    : [],
+                ),
+              ]),
+            )
+          : undefined,
+        stock: product.stock,
         id: product.id,
         kind: "product",
         title: product.title,
@@ -423,9 +453,9 @@ export default function Live({
         price: product.price,
         image: "",
         active: true,
-        delivery: file ? "File" : "Manual",
+        delivery: file || product.asset ? "File" : "Manual",
         file,
-        filename: file ? product.filename : undefined,
+        filename: file || product.asset ? product.filename : undefined,
       },
     });
   }
@@ -658,6 +688,10 @@ export default function Live({
           invoice && !invoice.renewCode
             ? { ...invoice, ...preferences }
             : invoice,
+        canceled: new Set(
+          Object.keys(states).filter((k) => states[k].canceled),
+        ),
+        progress: status,
         quote: invoice ? quote : undefined,
       });
       if (key && !invoice?.renewCode)
@@ -734,7 +768,12 @@ export default function Live({
       await saveSale(account, ready);
       try {
         await download(secret);
-        await service(order, "create", { sale: ready });
+        const created = await service(order, "create", {
+          sale: ready,
+          progress: (p) => status("Uploading encrypted file · " + p + "%"),
+        });
+        if (created.pending)
+          throw Error("Upload incomplete. Retry backup and share.");
       } catch (e) {
         await saveSale(account, current);
         protectedBackup(false);
@@ -770,7 +809,7 @@ export default function Live({
       )
         throw Error("Quote about to expire. Review again before submitting.");
       const attempt = id();
-      const lock = await service(link, "reserve", { attempt });
+      const lock = await service(link, "reserve", { attempt, details });
       ++readVersion.current;
       orderState(lock);
       if (lock.status !== "Reserved")
@@ -933,6 +972,7 @@ export default function Live({
         // Changing location.hash directly would tear down the Privy provider.
         readVersion.current++;
         history.replaceState(null, "", open ? "/#pay/" + fragment : "/");
+        setDelivery(undefined);
         setPhoneInvoice(fragment);
         orderState(undefined);
         report("");
@@ -1269,6 +1309,19 @@ export default function Live({
         </p>
       )}
       {link && <BuyerOrder link={link} state={checkout} error={readError} />}
+      {link?.inbox &&
+        !checkout?.identityChanged &&
+        !readError &&
+        checkout?.status === "Open" && (
+          <DetailsForm
+            key={link.currentFragment}
+            physical={link.product === "physical"}
+            disabled={!!busy || !!plan}
+            onChange={(value) =>
+              setDelivery({ fragment: link.currentFragment, value })
+            }
+          />
+        )}
       {invoice && !account && (
         <section className="panel stack">
           <h2>{invoice.offer.title}</h2>
@@ -1304,6 +1357,7 @@ export default function Live({
         payment && !payable ? null : direct && publicAccount && link ? (
           <StandardPayment
             key={link.currentFragment}
+            details={details}
             link={link}
             wallet={publicAccount}
             busy={!!busy}
@@ -1841,12 +1895,17 @@ export default function Live({
                             <Line
                               label="Delivery"
                               value={
-                                pricedInvoice.offer.file ||
-                                sales.find(
-                                  (s) => s.code === pricedInvoice.renewCode,
-                                )?.attachment
-                                  ? "Encrypted file"
-                                  : "Manual"
+                                pricedInvoice.offer.product
+                                  ? labels[pricedInvoice.offer.product]
+                                  : pricedInvoice.offer.upload ||
+                                      pricedInvoice.offer.asset ||
+                                      pricedInvoice.offer.file ||
+                                      sales.find(
+                                        (s) =>
+                                          s.code === pricedInvoice.renewCode,
+                                      )?.attachment
+                                    ? "Encrypted file"
+                                    : "Manual"
                               }
                             />
                             {pricedInvoice.offer.due && (

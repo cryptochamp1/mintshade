@@ -1,3 +1,17 @@
+import {
+  automatic,
+  inbox,
+  needsDetails,
+  packDetails,
+  productType,
+  safeLink,
+  stage,
+  termsFor,
+  unpackDetails,
+  uploadAsset,
+  validateProduct,
+  type Asset,
+} from "./products.ts";
 import { verifyPublic } from "./publicPayment";
 import { isAddress, zeroAddress } from "viem";
 import { bscTransport } from "./bscRpc.mjs";
@@ -45,6 +59,8 @@ export type Quote = Awaited<ReturnType<typeof quoteInvoice>>;
 export type Snapshot = Awaited<ReturnType<Account["session"]["exportAccount"]>>;
 type Request = ReturnType<typeof decodeRequest>;
 export type Sale = {
+  terms?: Awaited<ReturnType<typeof termsFor>>;
+  inboxKey?: JsonWebKey;
   owner: string;
   createdAt: number;
   code: string;
@@ -58,6 +74,9 @@ export type Sale = {
   superseded?: string[];
 };
 export type Status = {
+  details?: string;
+  suggested?: number;
+  pending?: boolean;
   publicHash?: Hex;
   status:
     "Open" | "Reserved" | "Submitted" | "Verified" | "Delivered" | "Expired";
@@ -73,7 +92,14 @@ export type Status = {
   canceled?: boolean;
 };
 export type Checkout = ReturnType<typeof parseLink>;
-export type FileItem = { filename: string; file: string };
+export type FileItem = {
+  filename: string;
+  file: string;
+  asset?: Asset;
+  license?: string;
+  access?: string;
+  tracking?: string;
+};
 const utf = new TextEncoder();
 const sha = async (s: string) =>
   toHex(
@@ -219,7 +245,8 @@ async function decodeBackup(
       !/^[a-f0-9]{32}$/.test(sale.code) ||
       current.request.paymentId !== sale.paymentId ||
       (current.signer && identity?.pk !== current.signer) ||
-      (current.file && !sale.attachment)
+      (current.file && !sale.attachment && !sale.invoice?.offer.asset) ||
+      (current.inbox && !sale.inboxKey)
     )
       throw Error("Inconsistent order backup.");
     await verifyInvoice(current);
@@ -400,6 +427,14 @@ export function parseLink(fragment: string) {
     throw Error("Invalid link. Request a fresh invoice.");
   const request = decodeRequest(fragment.slice(0, split), true);
   const p = new URLSearchParams(fragment.slice(split + 1));
+  const product = productType(p.get("product"));
+  const inbox = p.get("inbox");
+  if (
+    (product && (!p.get("signature") || !p.has("usdt"))) ||
+    needsDetails(product) !== !!inbox ||
+    (inbox && bytes(inbox).length !== 65)
+  )
+    throw Error("Invalid fulfillment terms.");
   const payTo = p.get("payTo");
   const settle = p.get("settle") ?? "ppUSDT";
   if (
@@ -422,6 +457,8 @@ export function parseLink(fragment: string) {
     fragment,
     request,
     currentFragment: fragment,
+    product,
+    inbox,
     payTo,
     settle: settle as "USDT" | "ppUSDT",
     signer: p.get("merchant"),
@@ -452,6 +489,8 @@ type OrderInput = {
   amount: string;
   token: typeof native | typeof share;
   invoice?: Invoice;
+  progress?: (s: string) => void;
+  canceled?: Set<string>;
   quote?: Quote;
 };
 export async function issue(a: Account, input: OrderInput) {
@@ -466,7 +505,8 @@ async function issueOnce(a: Account, input: OrderInput) {
   if (!hosted)
     throw Error("Use the hosted browser app for shared private orders.");
   await a.check();
-  const { invoice, quote, amount, token, title } = input;
+  const { quote, amount, token, title } = input;
+  let invoice = input.invoice;
   if (!/^\d+(\.\d{1,18})?$/.test(amount) || parseUnits(amount, 18) <= 0n)
     throw Error("Enter a positive amount.");
   if (
@@ -482,13 +522,13 @@ async function issueOnce(a: Account, input: OrderInput) {
     invoice?.offer.kind === "invoice" &&
     invoice.offer.id &&
     !invoice.renewCode &&
-    existing.some((s) => s.invoice?.offer.id === invoice.offer.id)
+    existing.some((s) => s.invoice?.offer.id === input.invoice!.offer.id)
   )
     throw Error(
       "This invoice already has an order. Refresh the existing quote under Orders.",
     );
   const previous = invoice?.renewCode
-    ? existing.find((x) => x.code === invoice.renewCode)
+    ? existing.find((x) => x.code === input.invoice!.renewCode)
     : undefined;
   if (invoice?.renewCode && !previous)
     throw Error("Restore the original order backup.");
@@ -496,7 +536,8 @@ async function issueOnce(a: Account, input: OrderInput) {
   if (previous && oldLink) {
     if (
       !invoice ||
-      invoice.offer.price.toFixed(2) !== oldLink.price ||
+      (invoice.offer.price.toFixed(2) !== oldLink.price &&
+        oldLink.product !== "donation") ||
       title.trim() !== oldLink.title ||
       invoice.store !== oldLink.store
     )
@@ -517,18 +558,78 @@ async function issueOnce(a: Account, input: OrderInput) {
       );
     if (previous.backedUp) {
       const state = await service(oldLink, "read", { sale: previous });
+      if (
+        oldLink.product === "donation" &&
+        invoice.offer.price.toFixed(2) !== oldLink.price &&
+        invoice.offer.price !== state.suggested
+      )
+        throw Error(
+          "Review the donor’s latest amount before issuing this quote.",
+        );
       if (state.status !== "Expired" || state.canceled)
         throw Error("Only expired quotes can be renewed.");
     } else if (oldLink.deadline > Date.now())
       throw Error("Review the open request first.");
   }
+  const code = previous?.code ?? id();
+  if (previous?.invoice && invoice)
+    invoice = {
+      ...previous.invoice,
+      offer: { ...previous.invoice.offer, price: invoice.offer.price },
+    };
+  if (invoice && !previous) {
+    const o = { ...invoice.offer };
+    validateProduct(o);
+    const others = existing
+      .filter((s) => !input.canceled?.has(s.code))
+      .map((s) => s.invoice?.offer)
+      .filter((x): x is Offer => !!x);
+    if (o.product === "license") {
+      const used = new Set(
+        others.filter((x) => x.product === "license").map((x) => x.codes?.[0]),
+      );
+      o.codes = o.codes!.filter((v) => !used.has(v));
+      if (!o.codes.length)
+        throw Error("No unused keys. Add a new license key.");
+    }
+    if (o.product === "physical") {
+      const units = new Set(
+        others.filter((x) => x.id === o.id).map((x) => x.unit),
+      );
+      o.unit = 1;
+      while (units.has(o.unit)) o.unit++;
+      if (o.unit > o.stock!)
+        throw Error("Out of stock. Increase your total inventory to restock.");
+    }
+    if (o.asset && !o.upload) {
+      const source = existing.find((s) => s.code === o.asset!.id);
+      if (
+        !source?.backedUp ||
+        (await service(parseLink(source.fragment), "read", { sale: source }))
+          .pending
+      )
+        throw Error(
+          "Back up and share the original order first, or attach the file again.",
+        );
+    }
+    if (o.upload) {
+      o.asset = await stage(o.upload, code, input.progress);
+      delete o.upload;
+    }
+    invoice = { ...invoice, offer: o };
+  }
+  if (quote && quote.validUntil <= Date.now())
+    throw Error("Refresh the invoice quote.");
+  const box =
+    !previous && needsDetails(invoice?.offer.product)
+      ? await inbox()
+      : undefined;
   const r = await a.session.generatePaymentRequest({
     tokenId: token,
     amount: toHex(parseUnits(amount, 18)),
     slots: 1,
   });
   const until = Math.min(requestDeadline(r), quote?.validUntil ?? Infinity);
-  const code = previous?.code ?? id();
   const p = new URLSearchParams({ id: code, k: oldLink?.key ?? id() + id() });
   if (title.trim()) p.set("item", title.trim());
   if (invoice && quote) {
@@ -540,7 +641,10 @@ async function issueOnce(a: Account, input: OrderInput) {
       p.set("payTo", a.ownerAddress);
     const due = oldLink ? oldLink.due : invoice.offer.due;
     if (due) p.set("due", due);
-    if (invoice.offer.file || previous?.attachment) p.set("file", "1");
+    if (invoice.offer.product) p.set("product", invoice.offer.product);
+    if (box || oldLink?.inbox) p.set("inbox", box?.pub || oldLink!.inbox!);
+    if (invoice.offer.file || invoice.offer.asset || previous?.attachment)
+      p.set("file", "1");
   }
   const encoded = encodeRequest({ ...r, expiresAt: toHex(until) });
   const fragment = invoice
@@ -552,7 +656,13 @@ async function issueOnce(a: Account, input: OrderInput) {
     code,
     fragment,
     paymentId: r.paymentId,
-    invoice: previous?.invoice ?? invoice,
+    terms:
+      previous?.terms ??
+      (invoice && (invoice.offer.product || invoice.offer.asset)
+        ? await termsFor(invoice.offer, a.orderKey)
+        : undefined),
+    invoice,
+    inboxKey: previous?.inboxKey ?? box?.priv,
     attachment: previous?.attachment,
     originalFragment:
       previous?.originalFragment ??
@@ -576,7 +686,9 @@ function assertSameTerms(old: Checkout, next: Checkout) {
   if (
     old.code !== next.code ||
     old.key !== next.key ||
-    old.price !== next.price ||
+    (old.price !== next.price && old.product !== "donation") ||
+    old.product !== next.product ||
+    old.inbox !== next.inbox ||
     old.settle !== next.settle ||
     old.payTo !== next.payTo ||
     old.title !== next.title ||
@@ -647,6 +759,7 @@ export function redactedReceipt(link: Checkout, state: Status) {
 type Action =
   | "create"
   | "read"
+  | "suggest"
   | "refresh"
   | "reserve"
   | "submit"
@@ -657,6 +770,9 @@ export async function service(
   link: Checkout,
   action: Action,
   opts: {
+    details?: string;
+    suggestion?: number;
+    progress?: (p: number) => void;
     publicPayment?: boolean;
     publicHash?: string;
     sale?: Sale;
@@ -684,6 +800,13 @@ export async function service(
     action: renewal ? "renew" : action,
     attempt: opts.attempt,
     payload: opts.payload,
+    terms: action === "create" && !renewal ? sale?.terms : undefined,
+    details:
+      action === "reserve" && link.inbox
+        ? await packDetails(link.inbox, link.code, opts.details || "")
+        : action === "suggest"
+          ? await seal(link.key, "suggest:" + digest, opts.suggestion)
+          : undefined,
     payment: opts.publicHash
       ? await seal(link.key, "payment:" + digest, opts.publicHash)
       : undefined,
@@ -747,6 +870,36 @@ export async function service(
   if (state.expiresAt !== active.deadline)
     throw Error("Invoice deadline mismatch.");
   state.fingerprint = await verifyInvoice(active);
+  if (state.pending && action === "create" && sale?.invoice?.offer.asset) {
+    const asset = sale.invoice.offer.asset;
+    if (state.status !== "Open")
+      throw Error("Refresh this order before uploading.");
+    if (asset.id !== sale.code)
+      throw Error("Finish the original upload before sharing.");
+    await uploadAsset(asset, sale.owner, opts.progress, state.completed);
+    return service(link, "read", { sale });
+  }
+  if (state.details && sale) {
+    const data = state.details;
+    delete state.details;
+    try {
+      if (sale.inboxKey)
+        state.details = await unpackDetails(sale.inboxKey, link.code, data);
+      if (link.product === "donation") {
+        const amount = await open<number>(link.key, "suggest:" + digest, data);
+        if (
+          Number.isFinite(amount) &&
+          amount >= 0.01 &&
+          amount <= 10000000 &&
+          Number(amount.toFixed(2)) === amount
+        )
+          state.suggested = amount;
+      }
+    } catch {
+      if (sale.inboxKey)
+        state.details = "Unable to read details. Contact your buyer.";
+    }
+  }
   if (payment) {
     if (!active.payTo)
       throw Error("Standard payments disabled for this invoice.");
@@ -861,6 +1014,7 @@ export async function reconcileOrder(
   snapshot: Snapshot,
   manual = false,
   onRead?: (state: Status) => void,
+  tracking?: string,
 ) {
   const link = parseLink(sale.fragment);
   let state = await service(link, "read", { sale });
@@ -893,15 +1047,28 @@ export async function reconcileOrder(
   const file = sale.attachment
     ? await readAsset(a.orderKey, sale.attachment)
     : offer?.file;
-  if (link.file && !file)
+  if (link.file && !file && !offer?.asset)
     throw Error("Restore the encrypted attachment to complete delivery.");
-  if (file || manual) {
-    const payload = file
-      ? await seal(link.key, "delivery:" + sale.code, {
-          filename: offer?.filename,
-          file,
-        })
-      : undefined;
+  if (file || offer?.asset || automatic(link.product) || manual) {
+    const delivery = offer?.asset
+      ? { asset: offer.asset }
+      : link.product === "license"
+        ? { license: offer?.codes?.[0] }
+        : link.product === "access"
+          ? { access: safeLink(offer?.access || "") }
+          : link.product === "physical"
+            ? { tracking: tracking?.trim().slice(0, 160) || "Dispatched" }
+            : null;
+    if (link.product === "license" && !delivery?.license)
+      throw Error("Restore the original license key.");
+    const payload = delivery
+      ? await seal(link.key, "delivery:" + sale.code, delivery)
+      : file
+        ? await seal(link.key, "delivery:" + sale.code, {
+            filename: offer?.filename,
+            file,
+          })
+        : undefined;
     try {
       state = await service(link, "deliver", { sale, payload });
     } catch (e) {
@@ -921,6 +1088,12 @@ export async function getFile(link: Checkout, status: Status) {
     "delivery:" + link.code,
     status.payload,
   );
+  if (result.asset && link.file)
+    return { ...result, filename: result.asset.filename };
+  if (link.product === "access" && result.access)
+    return { ...result, access: safeLink(result.access) };
+  if (link.product === "license" && result.license) return result;
+  if (link.product === "physical" && result.tracking) return result;
   if (
     !/^data:(image\/(png|webp|jpeg)|application\/pdf|text\/plain|application\/octet-stream);base64,[A-Za-z0-9+/]*={0,2}$/.test(
       result.file,

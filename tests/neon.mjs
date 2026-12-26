@@ -17,7 +17,7 @@ try {
   db = postgres(process.env.DATABASE_URL, { serverless: true });
   await db.transaction("invoice:" + id, async (client) => {
     step = "temporary schema";
-    for (const name of ["private_orders", "private_quotes"]) {
+    for (const name of ["private_orders", "private_quotes", "fulfillment"]) {
       await client
         .prepare(
           "CREATE TEMP TABLE " +

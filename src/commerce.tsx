@@ -1,3 +1,5 @@
+import { ProductEditor } from "./ProductEditor";
+import { checkFile, extensions, type Product } from "./products";
 import { useState, useEffect } from "react";
 import {
   Check,
@@ -58,6 +60,7 @@ function Art({ item }: { item: Offer }) {
   );
 }
 export type Composition = {
+  product?: Product;
   kind: Kind;
   draft?: Draft;
   item?: Offer;
@@ -111,10 +114,50 @@ export function Editor({
   const [error, fail] = useState(""),
     [busy, wait] = useState(false),
     [reading, read] = useState(false);
+  if (isPrivate && kind === "product") {
+    const product =
+      o.product ??
+      composition?.product ??
+      (o.delivery === "File"
+        ? "digital"
+        : composition?.item
+          ? "service"
+          : undefined);
+    return (
+      <ProductEditor
+        initial={{
+          ...o,
+          product,
+          delivery: product === "digital" ? "File" : "Manual",
+          stock: o.stock ?? (product === "physical" ? 1 : undefined),
+        }}
+        repeat={!!composition?.item}
+        store={merchant}
+        save={save}
+        close={close}
+      />
+    );
+  }
   function file(f: File | undefined, image: boolean) {
     if (!image)
       set((prev) => ({ ...prev, file: undefined, filename: undefined }));
     if (!f) return;
+    if (isPrivate && !image) {
+      set((prev) => ({ ...prev, upload: undefined }));
+      try {
+        checkFile(f.name, f.size);
+      } catch (e) {
+        return fail((e as Error).message);
+      }
+      if (
+        f.size > 1000000 ||
+        !/\.(pdf|jpg|txt|webp|png)$/i.test(f.name) ||
+        !/^(text\/plain|application\/pdf|image\/(jpeg|png|webp))$/.test(f.type)
+      ) {
+        set((prev) => ({ ...prev, upload: f, filename: f.name }));
+        return fail("");
+      }
+    }
     if (
       !f.size ||
       f.size > (isPrivate ? 1000000 : 1200000) ||
@@ -171,7 +214,7 @@ export function Editor({
             if (!o.title.trim()) throw Error("Enter a title.");
             if (isPrivate && !merchant.trim())
               throw Error("Enter a merchant name.");
-            if (o.delivery === "File" && !o.file)
+            if (o.delivery === "File" && !o.file && !o.upload)
               throw Error("Attach the delivery file.");
             await save({ ...o, title: o.title.trim() }, merchant.trim());
             close();
@@ -201,6 +244,7 @@ export function Editor({
                     price: d.price ?? 0,
                     internalNote: d.privateNote,
                     due: d.due,
+                    upload: undefined,
                     file: undefined,
                     filename: undefined,
                     delivery: d.delivery ?? "Manual",
@@ -332,6 +376,7 @@ export function Editor({
                   set({
                     ...o,
                     delivery: e.target.value,
+                    upload: undefined,
                     file: undefined,
                     filename: undefined,
                   })
@@ -345,11 +390,11 @@ export function Editor({
               <Field
                 name={
                   isPrivate
-                    ? "Private file · 1 MB · PDF, TXT, JPG, PNG, WebP"
+                    ? "Private file · Up to 100 MB"
                     : "Demo file · PDF, text or image up to 1.2 MB"
                 }
               >
-                {o.file && o.filename && (
+                {(o.file || o.upload) && o.filename && (
                   <small>
                     Selected · {o.filename}. Choose a file to replace it.
                   </small>
@@ -357,7 +402,7 @@ export function Editor({
                 <input
                   type="file"
                   disabled={reading}
-                  accept=".txt,.pdf,.png,.jpg,.webp"
+                  accept={isPrivate ? extensions : ".txt,.pdf,.png,.jpg,.webp"}
                   onChange={(e) => file(e.target.files?.[0], false)}
                 />
               </Field>
@@ -670,6 +715,7 @@ export function Commerce({
                     image: "",
                     customer: undefined,
                     delivery: "Manual",
+                    upload: undefined,
                     file: undefined,
                     filename: undefined,
                   },

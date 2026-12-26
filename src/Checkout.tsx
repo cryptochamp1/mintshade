@@ -92,12 +92,14 @@ export function Options({
 type Review = { fragment: string; send: () => Promise<string>; cost: bigint };
 export function StandardPayment({
   link,
+  details,
   wallet,
   busy,
   task,
   update,
 }: {
   link: Checkout;
+  details?: string;
   wallet: PublicWallet;
   busy: boolean;
   task: (label: string, fn: () => Promise<void>) => Promise<void>;
@@ -117,6 +119,7 @@ export function StandardPayment({
     const locked = await service(link, "reserve", {
       attempt,
       publicPayment: true,
+      details,
     });
     update(locked);
     if (locked.status !== "Reserved")

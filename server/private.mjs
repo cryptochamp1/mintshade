@@ -10,12 +10,12 @@ const hash = (value) => createHash("sha256").update(value).digest("hex");
 const same = (a, b) => timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const isHash = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
 
-class RequestError extends Error {
-  constructor(message, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
+import {
+  RequestError,
+  setup,
+  fulfillment,
+  partRequest,
+} from "./fulfillment.mjs";
 function deny() {
   throw new RequestError("Order access denied.", 403);
 }
@@ -154,7 +154,11 @@ function transition(order, body, owner, meta, now) {
         conflict("Invoice details cannot change after creation.");
       return;
     case "cancel":
-      if (order.status !== "Open") conflict();
+      if (
+        order.status !== "Open" &&
+        !(order.status === "Expired" && !order.attemptHash && !meta.canceled)
+      )
+        conflict();
       order.status = "Expired";
       meta.canceled = 1;
       meta.requested = 0;
@@ -186,6 +190,12 @@ export function privateOrders(folder = resolve(".local")) {
     folder,
     "private.db",
     `
+    CREATE TABLE IF NOT EXISTS fulfillment (
+ id text PRIMARY KEY REFERENCES private_orders(id),
+ slot text UNIQUE, mode text NOT NULL, details text,
+ asset text, proof text, size integer, completed bigint NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS fulfillment_asset ON fulfillment(asset);
     CREATE TABLE IF NOT EXISTS private_orders (
       id TEXT PRIMARY KEY,
       ownerHash TEXT NOT NULL,
@@ -203,6 +213,8 @@ export function privateOrders(folder = resolve(".local")) {
   `,
   );
   async function apply(id, tokenHash, body) {
+    if (["upload", "download"].includes(body.action))
+      return partRequest(storeDb, folder, id, tokenHash, body);
     return storeDb.transaction("invoice:" + id, async (db) => {
       const metadata = db.prepare(
         'SELECT rootDigest AS "rootDigest",quote,requested,canceled FROM private_quotes WHERE id=?',
@@ -237,6 +249,13 @@ export function privateOrders(folder = resolve(".local")) {
           );
         await insert.run(id, tokenHash, buyerHash, digest, expiresAt, now);
         row = await lookup.get(id);
+        if (body.terms?.asset && typeof folder !== "string")
+          await db
+            .prepare(
+              "SELECT pg_advisory_xact_lock(hashtextextended('asset-allocation',0))",
+            )
+            .get();
+        await setup(db, id, body.terms);
       }
       const owner = same(tokenHash, row.ownerHash);
       if (!owner && !same(tokenHash, row.buyerHash)) deny();
@@ -251,7 +270,16 @@ export function privateOrders(folder = resolve(".local")) {
         canceled: 0,
       };
       const prevMeta = JSON.stringify(meta);
-      transition(row, body, owner, meta, now);
+      const extras = await fulfillment(
+        db,
+        row,
+        body,
+        owner,
+        meta,
+        now,
+        envelope,
+      );
+      if (body.action !== "suggest") transition(row, body, owner, meta, now);
       const metaChanged = prevMeta !== JSON.stringify(meta);
       if (metaChanged)
         await saveMeta.run(
@@ -277,6 +305,7 @@ export function privateOrders(folder = resolve(".local")) {
       const { status, digest, expiresAt, updatedAt } = row;
       const { payment, payload } = unpack(row.payload);
       return {
+        ...extras,
         status,
         digest,
         expiresAt,

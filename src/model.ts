@@ -1,3 +1,4 @@
+import type { ProductFields } from "./products";
 export const assets = ["USDT", "BNB", "ppUSDT"] as const;
 export type Token = (typeof assets)[number];
 export const prices = { USDT: 1, BNB: 612.5, ppUSDT: 1.04 };
@@ -26,7 +27,7 @@ export type Entry = {
   token: Token;
   shield: boolean;
 };
-export type Offer = {
+export type Offer = ProductFields & {
   id: string;
   title: string;
   desc: string;

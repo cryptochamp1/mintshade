@@ -4,6 +4,7 @@ const tables = [
   "access",
   "activity",
   "mirror",
+  "fulfillment",
   "orders",
   "private_orders",
   "private_quotes",
