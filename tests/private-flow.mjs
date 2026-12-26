@@ -475,6 +475,44 @@ try {
     );
     await wait(m, "Copy payment link");
     const link = await m.locator(".sale .copy input").inputValue();
+    if (!verifyBNB) {
+      const order = m.locator(".sale");
+      await click(m, "Show QR code");
+      await click(m, "Hide amounts");
+      assert.equal(await order.locator(".copy input,.qr").count(), 0);
+      const masked = await order.textContent();
+      assert(
+        !masked.includes("39.00") &&
+          !masked.includes(quote.shares) &&
+          !masked.includes("Canary"),
+      );
+      assert(masked.includes("••••"));
+      if (standard && !file) {
+        for (const width of [320, 360, 375, 390]) {
+          await m.setViewportSize({ width, height: 820 });
+          assert(
+            await m.getByLabel("Search private orders").evaluate((el) => {
+              const style = getComputedStyle(el),
+                ctx = document.createElement("canvas").getContext("2d");
+              ctx.font = style.fontSize + " " + style.fontFamily;
+              return (
+                ctx.measureText(el.placeholder).width <=
+                  el.clientWidth -
+                    parseFloat(style.paddingLeft) -
+                    parseFloat(style.paddingRight) &&
+                document.documentElement.scrollWidth <= innerWidth
+              );
+            }),
+            "Orders search clipped at " + width,
+          );
+        }
+        await m.setViewportSize({ width: 1280, height: 920 });
+      }
+      await click(m, "Show amounts");
+      assert((await order.textContent()).includes("39.00 USDT"));
+      assert.equal(await m.locator(".sale .copy input").inputValue(), link);
+      assert.equal(await order.locator(".qr").count(), 0);
+    }
     // Read the sealed records with the original v1 backup format. Browser
     // storage names can change without invalidating downloaded archives.
     if (file) {
@@ -551,6 +589,9 @@ try {
       if (file) await wait(p, "Download guide.txt");
       await p.reload();
       await wait(p, "Delivered");
+      await click(m, "Hide amounts");
+      assert(!(await m.locator(".sale").textContent()).includes("39.00"));
+      await click(m, "Show amounts");
       await click(m, "Treasury");
       if (file) {
         await click(m, "Review private deposit");

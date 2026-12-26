@@ -150,7 +150,24 @@ try {
   await page.setViewportSize({ width: 1200, height: 860 });
   await fits(page);
   await page.goto(origin + "/live");
+  await page
+    .getByLabel("Billing instructions")
+    .fill("Create an invoice for 25 USDT for logo design.");
+  await click(page, "Prepare draft");
+  await click(page, "Review invoice");
+  assert.deepEqual(await copy(page), {
+    title: "Logo design",
+    price: 25,
+    delivery: "Manual",
+  });
   await click(page, "Ask business");
+  await page.getByLabel("Your question").fill("Is my wallet backed up?");
+  await click(page, "Ask Copilot");
+  await page
+    .getByText("Backup not verified this session", { exact: true })
+    .waitFor();
+  await click(page, "Open Recovery");
+  assert.equal(await page.evaluate(() => window.next), "Recovery");
   await click(page, "Wallet balances");
   await page.getByText("Shielded balances", { exact: true }).waitFor();
   await click(page, "Treasury");

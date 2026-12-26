@@ -41,18 +41,22 @@ export function Terms({
   link,
   status,
   buyer,
+  masked = false,
 }: {
   link: Checkout;
   status?: Status;
   buyer?: boolean;
+  masked?: boolean;
 }) {
   const [whole, decimals = ""] = link.amount.split(".");
   const rounded =
     decimals.length > 6 && !(whole === "0" && decimals.startsWith("000000"));
-  const value =
-    (rounded ? "≈ " + whole + "." + decimals.slice(0, 6) : link.amount) +
-    " " +
-    link.token;
+  const price = masked ? "••••" : link.price + " USDT";
+  const value = masked
+    ? "••••"
+    : (rounded ? "≈ " + whole + "." + decimals.slice(0, 6) : link.amount) +
+      " " +
+      link.token;
   return (
     <>
       <div className="between wrap">
@@ -61,9 +65,7 @@ export function Terms({
       </div>
       <h2>{link.title}</h2>
       <div className="invoice-amounts">
-        {link.price && (
-          <Line label="Invoice total" value={link.price + " USDT"} />
-        )}
+        {link.price && <Line label="Invoice total" value={price} />}
         {buyer &&
         link.payTo &&
         status?.status === "Open" ? null : link.payTo ? (
@@ -77,7 +79,7 @@ export function Terms({
             }
             value={
               status?.publicHash
-                ? link.price + " USDT"
+                ? price
                 : status?.status === "Verified" ||
                     status?.status === "Delivered"
                   ? value
@@ -102,7 +104,7 @@ export function Terms({
           value={link.file ? "Encrypted file" : "Merchant confirmation"}
         />
       </div>
-      {(link.block || rounded) && (
+      {!masked && (link.block || rounded) && (
         <details>
           <summary>{rounded ? "Exact amount & fees" : "Quote details"}</summary>
           <p>
@@ -455,6 +457,7 @@ export function BuyerOrder({
 }
 
 type Props = {
+  masked: boolean;
   account: Account;
   sale: Sale;
   snapshot: Snapshot;
@@ -613,7 +616,8 @@ export function OrderQueue({
         <input
           type="search"
           aria-label="Search private orders"
-          placeholder="Search by item, code or private note"
+          placeholder="Search orders"
+          title="Search by item, code or private note"
           value={query}
           onChange={(e) => {
             focus(undefined);
@@ -663,6 +667,7 @@ export function OrderQueue({
   );
 }
 export function PrivateOrder({
+  masked,
   account,
   sale,
   snapshot,
@@ -679,6 +684,9 @@ export function PrivateOrder({
     [working, wait] = useState(false),
     [password, pass] = useState("");
   const [showQR, toggle] = useState(false);
+  useEffect(() => {
+    if (masked) toggle(false);
+  }, [masked]);
   const [now, tick] = useState(Date.now);
   const expired = link.deadline <= now || status?.status === "Expired";
   const published = sale.backedUp;
@@ -787,7 +795,7 @@ export function PrivateOrder({
   const disabled = busy || working;
   return (
     <article className="stack sale order-card">
-      <Terms link={link} status={status} />
+      <Terms link={link} status={status} masked={masked} />
       {link.price && <small>Preferred balance · {link.settle}</small>}
       {(state === "Verified" || state === "Delivered") &&
         link.price &&
@@ -810,7 +818,7 @@ export function PrivateOrder({
                 ? "Payment attempt reserved"
                 : state || (published ? "Checking order…" : "Backup required")}
       </strong>
-      {sale.invoice?.offer.internalNote && (
+      {!masked && sale.invoice?.offer.internalNote && (
         <details>
           <summary>Private merchant note</summary>
           <p>{sale.invoice.offer.internalNote}</p>
@@ -878,9 +886,13 @@ export function PrivateOrder({
               origin.
             </small>
           )}
-          <CopyBox value={url} label="Copy payment link" />
+          {masked ? (
+            <small>Show amounts to view or share this payment link.</small>
+          ) : (
+            <CopyBox value={url} label="Copy payment link" />
+          )}
           <div className="buttons">
-            {new TextEncoder().encode(url).length <= 2100 && (
+            {!masked && new TextEncoder().encode(url).length <= 2100 && (
               <button onClick={() => toggle(!showQR)}>
                 {showQR ? "Hide QR" : "Show QR code"}
               </button>
@@ -894,7 +906,7 @@ export function PrivateOrder({
               Cancel request
             </button>
           </div>
-          {showQR && (
+          {!masked && showQR && (
             <div className="qr">
               <QRCodeSVG size={340} value={url} level="M" />
             </div>

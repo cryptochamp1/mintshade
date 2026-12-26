@@ -1527,6 +1527,7 @@ export default function Live({
                       )}
                       {snapshot && (
                         <OrderQueue
+                          masked={masked}
                           initialCode={orderCode}
                           sales={sales}
                           onStatus={track}

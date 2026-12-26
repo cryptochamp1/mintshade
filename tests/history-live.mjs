@@ -88,3 +88,11 @@ for (const [name, address, cache] of [
     "SDK membership proof against recognized BNB Chain root",
   );
 }
+
+for (const cap of [10150000000000000000n, 10200000000000000000n]) {
+  const { shares, underlyingNeeded } = await wallet.quoteDeposit(cap);
+  assert(
+    shares >= 10n ** 19n && underlyingNeeded > 0n && underlyingNeeded <= cap,
+  );
+  console.log("PASS read-only USDT sizing under cap", cap, "shares", shares);
+}

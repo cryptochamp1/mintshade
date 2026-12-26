@@ -305,7 +305,26 @@ export function draftInvoice(message: string) {
   if (!text) throw Error("Add the invoice details before the internal note.");
   if (note && note[1].length > 140)
     throw Error("Keep the merchant note under 141 characters.");
-  const draft: Draft = { title: neutralTitle(text), delivery: "Manual" };
+  // Only reuse recognized service names. Copying arbitrary prompt text can
+  // expose client names or internal references on a buyer-facing invoice.
+  const serviceNames = [
+    "Logo design",
+    "Website design",
+    "Graphic design",
+    "Video editing",
+    "Software development",
+    "Photo editing",
+    "Brand identity",
+    "Product photography",
+    "Content writing",
+  ];
+  const service = serviceNames.find((name) =>
+    new RegExp("\\b" + name + "\\b", "i").test(text.replace(/\s+/g, " ")),
+  );
+  const draft: Draft = {
+    title: service ?? neutralTitle(text),
+    delivery: "Manual",
+  };
   if (note?.[1]) draft.privateNote = note[1].trim();
   const notices: string[] = [];
   const dates = text.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? [];
@@ -376,6 +395,22 @@ export function advise(
       body: "Use a reviewed wallet or order action for financial changes. Copilot can only explain and prepare drafts.",
       page: "Wallet",
     };
+  if (
+    c.live &&
+    /\b(?:backed[ -]?up|backup (?:status|health|verified|valid|current|checked)|(?:have|check|verify|verified|need) (?:a |my |the )?(?:wallet |encrypted )?backup)\b/i.test(
+      normalized(raw),
+    )
+  ) {
+    return {
+      heading: c.backupVerified
+        ? "Backup checked this session"
+        : "Backup not verified this session",
+      body: c.backupVerified
+        ? "An encrypted backup passed verification in this session. Save a fresh backup after payments or changes."
+        : "Open Backup & recovery and use Check backup on your latest encrypted file. Mintshade cannot see files saved on your device.",
+      page: "Recovery",
+    };
+  }
   const intent = detectIntent(raw);
   if (!intent) return unknown;
   const support = help[intent];

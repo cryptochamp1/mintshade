@@ -549,3 +549,49 @@ test("a small router rate drift re-sizes once below the original USDT cap", asyn
     /network/,
   );
 });
+
+test("deposit sizing pins only the two SDK pricing reads and releases each attempt", async () => {
+  const { depositQuotes } = await import("../src/sharePricing.ts");
+  const { InvalidYieldAmount } = await import("@0xbow/privacy-pools-v2-sdk");
+  let head = 100n;
+  const seen = [];
+  const scope = depositQuotes({
+    getBlockNumber: async () => ++head,
+    readContract: async ({ blockNumber }) => {
+      seen.push(blockNumber);
+    },
+  });
+  const preview = { address: share, functionName: "previewDeposit" };
+  const quote = { address: router, functionName: "quote" };
+  const full = 10200000000000000000n;
+  const spendable = 10199989800000000000n;
+  await scope.size(full, async (cap) => {
+    await scope.readContract(preview);
+    await scope.readContract({ ...quote, functionName: "quoteWithdraw" });
+    await scope.readContract(quote);
+    if (cap === full)
+      throw new InvalidYieldAmount("rate tick", {
+        side: "spent",
+        code: "invalidYieldAmount",
+        values: { quote: spendable + 3900000000n, budget: spendable },
+      });
+    return { shares: 10n ** 19n, underlyingNeeded: cap };
+  });
+  await scope.readContract(quote);
+  await assert.rejects(
+    scope.size(full, async () => {
+      throw Error("provider unavailable");
+    }),
+  );
+  await scope.readContract(preview);
+  assert.deepEqual(seen, [
+    101n,
+    undefined,
+    101n,
+    102n,
+    undefined,
+    102n,
+    undefined,
+    undefined,
+  ]);
+});

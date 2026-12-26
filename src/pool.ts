@@ -62,7 +62,7 @@ import {
   priceAtBlock,
   shareMetricsAtBlock,
   validateYieldDeposit,
-  sizeDeposit,
+  depositQuotes,
   verifyYieldReceipt,
 } from "./sharePricing.ts";
 import { relayer, relayGuard, relaySwapsAddress } from "./relay.ts";
@@ -199,6 +199,8 @@ export async function unlock(provider: EIP1193Provider) {
     transport: bscTransport(rpcUrl),
   });
 
+  const quotes = depositQuotes(publicClient);
+  const sdkReader = { ...publicClient, readContract: quotes.readContract };
   type History = Awaited<ReturnType<typeof readBscHistory>>;
   function buildSession(history?: History) {
     return PoolSessionBuilder.fromConfig({
@@ -218,7 +220,7 @@ export async function unlock(provider: EIP1193Provider) {
           chunkSize: rpcUrl === defaultRpc ? logPage : undefined,
           // The SDK pins viem 2.45. Its Chain type differs from the app's viem
           // 2.57 type. Both use the same public RPC read methods.
-          publicClient: publicClient as unknown as ConstructorParameters<
+          publicClient: sdkReader as unknown as ConstructorParameters<
             typeof ViemRPCInteractor
           >[0]["publicClient"],
           minFromBlock: deploymentBlock,
@@ -277,6 +279,12 @@ export async function unlock(provider: EIP1193Provider) {
     await check();
     session = await buildSession(history);
   }
+  async function quoteDeposit(value: bigint) {
+    if (!(session instanceof EvmPoolSession) || !session.yield)
+      throw Error("Yield deployment unavailable.");
+    const service = session.yield.deposit;
+    return quotes.size(value, (amount) => service.sizeSharesForBudget(amount));
+  }
   async function prepare(
     mode: string,
     token: keyof typeof tokens,
@@ -322,9 +330,7 @@ export async function unlock(provider: EIP1193Provider) {
       if (!(session instanceof EvmPoolSession) || !session.yield)
         throw Error("Yield deployment unavailable.");
       const service = session.yield.deposit;
-      const budget = await sizeDeposit(value, (amount) =>
-        service.sizeSharesForBudget(amount),
-      );
+      const budget = await quoteDeposit(value);
       if (budget.shares < parseUnits("10", 18))
         throw Error("Budget must cover at least 10 ppUSDT shares.");
       const plan = await service.prepareYieldDeposit({
@@ -659,6 +665,7 @@ export async function unlock(provider: EIP1193Provider) {
   }
   return {
     ownerAddress,
+    quoteDeposit,
     async publicFunds() {
       await check();
       const blockNumber = await publicClient.getBlockNumber({ cacheTime: 0 });

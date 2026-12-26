@@ -12,6 +12,7 @@ import {
   parseAbi,
   parseEventLogs,
   type Hex,
+  type PublicClient,
   type Log,
 } from "viem";
 import { bsc } from "viem/chains";
@@ -238,4 +239,44 @@ export async function sizeDeposit(
   )
     throw Error("Deposit quote exceeds your budget. Refresh the rate.");
   return result;
+}
+
+// The SDK reads previewDeposit and router.quote separately. Keep those reads
+// on one block per sizing attempt. No pin survives into proof preparation,
+// approval planning or the final router quote. Each wallet owns its scope.
+export function depositQuotes(
+  reader: Pick<PublicClient, "readContract" | "getBlockNumber">,
+) {
+  let block: bigint | undefined;
+  let sizing = false;
+  return {
+    readContract(params: Parameters<PublicClient["readContract"]>[0]) {
+      const address = params.address?.toLowerCase();
+      const pricing =
+        (address === share.toLowerCase() &&
+          params.functionName === "previewDeposit") ||
+        (address === router.toLowerCase() && params.functionName === "quote");
+      return reader.readContract(
+        pricing && block !== undefined
+          ? { ...params, blockNumber: block }
+          : params,
+      );
+    },
+    async size(budget: bigint, size: Parameters<typeof sizeDeposit>[1]) {
+      if (sizing) throw Error("A deposit quote is already in progress.");
+      sizing = true;
+      try {
+        return await sizeDeposit(budget, async (amount) => {
+          block = await reader.getBlockNumber({ cacheTime: 0 });
+          try {
+            return await size(amount);
+          } finally {
+            block = undefined;
+          }
+        });
+      } finally {
+        sizing = false;
+      }
+    },
+  };
 }

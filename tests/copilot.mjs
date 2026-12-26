@@ -254,3 +254,40 @@ test("Suggested troubleshooting topics route to local instructions", () => {
   for (const [prompt, heading] of Object.entries(examples))
     assert.equal(advise(prompt, context, true).heading, heading, prompt);
 });
+
+test("Copilot checks only this session's backup and preserves safe service names", () => {
+  const ctx = {
+    live: true,
+    orders: [],
+    balances: { USDT: 0, BNB: 0, ppUSDT: 0 },
+    hide: true,
+  };
+  for (const prompt of [
+    "Is my wallet backed up?",
+    "Check my backup",
+    "Backup status",
+  ]) {
+    const a = advise(prompt, ctx);
+    assert.equal(a.heading, "Backup not verified this session");
+    assert.equal(a.page, "Recovery");
+    assert.equal(
+      advise(prompt, { ...ctx, backupVerified: true }).heading,
+      "Backup checked this session",
+    );
+  }
+  assert.equal(advise("Restore backup", ctx).heading, "Recover from a backup");
+  assert.deepEqual(
+    draftInvoice("Create an invoice for 25 USDT for logo design.").draft,
+    { title: "Logo design", price: 25, delivery: "Manual" },
+  );
+  assert.equal(
+    draftInvoice(
+      "Invoice Maya for logo design 25 USDT. Internal note: video editing",
+    ).draft.title,
+    "Logo design",
+  );
+  assert.equal(
+    draftInvoice("Invoice 25 USDT. Private note: logo design").draft.title,
+    "Professional services",
+  );
+});
