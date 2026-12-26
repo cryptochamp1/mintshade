@@ -5,17 +5,19 @@ The web application uses a Vite build and a single Node.js 24 function in `api/r
 ## Prepare the database
 
 1. Use a dedicated Neon PostgreSQL 17 database. Keep the function near the database region. For a database in AWS Northern Virginia use Vercel's Washington, D.C. region. Use a separate database or branch for previews. Never give untrusted builds access to production credentials.
-2. Install Node.js 24.10 or newer in the 24.x line and run `npm ci`. On an **empty** database, supply the direct owner URL as `DATABASE_URL_UNPOOLED` in a secure local shell and run `npm run db:migrate`. This applies [the schema](../migrations/001_initial.sql) in a transaction and can be repeated. Skip this step for the already provisioned schema. Keep the owner secret out of the website and builds.
-3. In Neon use a dedicated read/write role scoped to the `mintshade` schema, such as `mintshade_app`. It needs table access and sequence usage. Choose that role and database in **Connect**, enable pooling and copy its URL to the server-only `DATABASE_URL` secret. Keep TLS enabled. The runtime verifies the remote certificate and uses transaction-scoped locks, compatible with transaction pooling.
-4. From a trusted machine with the runtime secret exported, run `npm run db:check`. This checks a transaction, advisory lock, all eight tables and both sequences without inspecting customer data. Run `npm run test:neon` for an additional temporary-table invoice exercise using the runtime role. The Neon driver uses secure WebSockets. Other PostgreSQL hosts use node-postgres. It uses the same connection code as the service.
+2. Install Node.js 24.10 or newer in the 24.x line and run `npm ci`. For a new installation or a schema upgrade, back up the database, supply the direct owner URL as `DATABASE_URL_UNPOOLED` in a secure local shell and run `npm run db:migrate`. This applies the [base schema](../migrations/001_initial.sql) and [fulfillment table](../migrations/002_fulfillment.sql) in a transaction and can be repeated. Keep the owner secret out of the website and builds.
+3. In Neon use a dedicated read/write role scoped to the `mintshade` schema, such as `mintshade_app`. It needs table access and sequence usage. Grant SELECT, INSERT and UPDATE on the new fulfillment table before switching to the new release. Choose that role and database in **Connect**, enable pooling and copy its URL to the server-only `DATABASE_URL` secret. Keep TLS enabled. The runtime verifies the remote certificate and uses transaction-scoped locks, compatible with transaction pooling.
+4. From a trusted machine with the runtime secret exported, run `npm run db:check`. This checks a transaction, advisory lock, all nine tables and both sequences without inspecting customer data. Run `npm run test:neon` for an additional temporary-table invoice exercise using the runtime role. The Neon driver uses secure WebSockets. Other PostgreSQL hosts use node-postgres. It uses the same connection code as the service.
 
 ## Website settings
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
+| `BLOB_READ_WRITE_TOKEN` | Server secret | Connect a private Vercel Blob store for encrypted product files. Use separate storage for testing. |
+| `STORE_BYTE_BUDGET` | Server | Optional total byte limit for original uploads. Defaults to 850,000,000. |
 | `DATABASE_URL` | Server secret | Pooled URL for the application role. Missing configuration fails closed. |
 | `PUBLIC_ORIGIN` | Server | Exact public HTTPS origin, no path. Leave unset to use the request origin on a changing preview domain. |
-| `VITE_LIVE_ONLY=1` | Build and runtime | Start at merchant login and disable simulated commerce. |
+| `VITE_LIVE_ONLY=1` | Build and runtime | Use the merchant wallet from Launch app and disable simulated commerce. |
 | `ENABLE_DEMO=0` | Server | Keep the demo store API disabled on public sites. |
 | `VITE_PRIVY_APP_ID` | Public build setting | Optional Privy application ID for email login and embedded wallets. Configure the same allowed origins and BNB Chain in Privy. Without it use an injected wallet. |
 | `VITE_BSC_RPC` | Public build setting | Optional browser-accessible BNB Chain mainnet RPC. Never include a secret API key. |
@@ -32,7 +34,7 @@ The values in `.env.example` support local development. Vite embeds all used `VI
 
 ## Optional one-time SQLite transfer
 
-Stop local writers and take a consistent backup of the service databases, including any outstanding SQLite WAL data. Use the direct owner connection to an empty, migrated destination. Run `npm run db:import -- /path/to/backup` for a dry run. It opens the source read-only, locks the destination tables, checks for existing rows, attempts all inserts and rolls back. Compare the counts and then append `--apply` to commit. Demo data is skipped unless `--include-demo` is explicitly added. Use that option only in an isolated demo environment. Keep the original backup for recovery. Wallet keys, browser state and encrypted wallet backups are separate.
+The legacy importer supports databases created before the six product types were introduced. Keep new fulfillment records and encrypted file objects together when moving a store. Stop local writers and take a consistent backup of the service databases, including any outstanding SQLite WAL data. Use the direct owner connection to an empty, migrated destination. Run `npm run db:import -- /path/to/backup` for a dry run. It opens the source read-only, locks the destination tables, checks for existing rows, attempts all inserts and rolls back. Compare the counts and then append `--apply` to commit. Demo data is skipped unless `--include-demo` is explicitly added. Use that option only in an isolated demo environment. Keep the original backup for recovery. Wallet keys, browser state and encrypted wallet backups are separate.
 
 ## Release checks
 

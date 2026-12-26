@@ -6,10 +6,12 @@ The project includes the application and reproducible tests. Use a disposable br
 | --- | --- | --- |
 | `npm run build` | SDK proof-file integrity verification, TypeScript and Vite production bundle | The SDK bundle is large. Measure first use on target handsets. |
 | `npm run db:check` | Server database connection, transaction locks and schema privileges | No customer data read |
-| `npm run test:neon` | Order service with two temporary PostgreSQL tables, wrong permissions, duplicate attempts and payload retrieval | One session, synthetic order, no funds |
+| `npm run test:neon` | Order service with three temporary PostgreSQL tables, wrong permissions, duplicate attempts and payload retrieval | One session, synthetic order, no funds |
 | `npm run test:postgres` | Local PostgreSQL migration, backup import, concurrency, SDK and browser flows through Vercel handlers | Loopback database and synthetic settlement |
 | `npm run test:unit` | Tests across SDK requests, signatures, settlement, duplicate attempts, renewal, backups, contact storage, refund limits, schedules, team authorization, Copilot and mobile bridge behavior | Synthetic profiles and native bridge stubs |
 | `node tests/private-flow.mjs` | Two Chromium sessions, valid and invalid receipts, file and manual delivery, recurring billing, product reuse, refund and payroll checks, reports, reserve planning and recovery | Real SDK proofs with test notes, simulated chain and relay |
+| `node tests/products.mjs --max` | Six signed checkouts, duplicate keys, stock, buyer privacy, quote replacement, verification guards, upload retry, full-size download and checksum | Uses fixture receipts and an isolated store. The optional `--live` flag writes synthetic orders and encrypted files to production. |
+| `node tests/products-ui.mjs` | All six merchant editors at 320, 390, 768 and 1440 pixels | Disposable browser signer, no payments. The optional `--live` flag loads the deployed website. |
 | `node tests/copilot-ui.mjs` | Local draft creation, privacy checks, mobile layouts, team roles, publication and revocation | Browser LanguageModel mocked where present |
 | `node tests/production.mjs` | Built assets and local API, browser wallet request and deposit proof, protected links, demo commerce, mobile checks | Disposable signer, intercepted RPC and local Chromium |
 | `CHECK_BNB_LOGIN=1 VITE_LIVE_ONLY=1 node tests/production.mjs wallet` | Browser keystore reads on BNB Chain and sign-out against a wallet-first build | Temporary signer, no transaction. Use a public RPC and a disposable profile. |
