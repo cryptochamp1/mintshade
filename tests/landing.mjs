@@ -116,9 +116,13 @@ try {
   await mobile.getByRole("button", { name: "iOS web app" }).click();
   await mobile.getByRole("link", { name: "Open web app" }).click();
   await mobile.getByText("Connect browser wallet", { exact: true }).waitFor();
-  const manifest = await (
-    await mobile.request.get(origin + "/manifest.webmanifest")
-  ).json();
+  const manifest = await mobile
+    .locator('link[rel="manifest"]')
+    .evaluate(async (link) => {
+      const response = await fetch(link.href);
+      if (!response.ok) throw Error("Unable to load the install manifest");
+      return response.json();
+    });
   assert.equal(new URL(manifest.start_url, origin).hash, "#app");
   await mobile.addInitScript(() =>
     Object.defineProperty(navigator, "standalone", { value: true }),
