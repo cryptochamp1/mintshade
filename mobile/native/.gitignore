@@ -1,0 +1,7 @@
+/android/
+/ios/
+.expo/
+*.log
+.env*
+/dist/
+*.aab
