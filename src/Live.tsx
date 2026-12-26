@@ -451,13 +451,23 @@ export default function Live({
     await a.check();
     if (sync) {
       try {
-        await a.session.discoverNotes();
+        try {
+          await a.session.discoverNotes();
+        } catch {
+          // A transient index or RPC outage is safe to retry for discovery only.
+          if (!navigator.onLine) throw Error("Offline");
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await a.check();
+          await a.session.discoverNotes();
+        }
       } catch {
         lastSync("");
         syncAt(undefined);
         setReadFailed(true);
         throw Error(
-          "Could not sync private notes. Check your connection and retry before spending.",
+          navigator.onLine
+            ? "Private note history could not be verified. Retry sync shortly. Do not repeat a deposit or payment."
+            : "You are offline. Reconnect before syncing private notes.",
         );
       }
       lastSync(new Date().toLocaleTimeString());
@@ -982,8 +992,8 @@ export default function Live({
             <>
               {readFailed && (
                 <div className="note stack" role="alert">
-                  BNB Chain data unavailable. Local notes may be out of date.
-                  Check your connection and sync before spending.
+                  Private balance unavailable. Sync again before spending. This
+                  check costs no gas.
                   <button
                     disabled={!!busy}
                     onClick={() =>

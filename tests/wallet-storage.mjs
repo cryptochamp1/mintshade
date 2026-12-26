@@ -152,3 +152,40 @@ test("a sealed v2 SDK note with the owner in its key reopens after migration", a
   assert(!JSON.stringify(store).includes(payload.notes[0]));
   assert.deepEqual(await migrated.get(name), payload);
 });
+
+test("BNB log ranges are contiguous, bounded and retried without partial results", async (t) => {
+  const calls = [];
+  let rejectSmall = false;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const {
+      id,
+      params: [filter],
+    } = JSON.parse(init.body);
+    assert.equal(filter.address, address);
+    assert.deepEqual(filter.topics, ["0x1234"]);
+    const start = Number(filter.fromBlock),
+      end = Number(filter.toBlock);
+    const wide = String(url).startsWith(backupRpc);
+    calls.push([wide, start, end]);
+    assert(end - start < (wide ? 500 : 25));
+    if ((wide && start > 500) || (rejectSmall && start === 526))
+      return new Response("Unavailable", { status: 503 });
+    return Response.json({ id, jsonrpc: "2.0", result: [start, end] });
+  });
+  const read = () =>
+    bscTransport()({ chain: bsc }).request({
+      method: "eth_getLogs",
+      params: [
+        { address, topics: ["0x1234"], fromBlock: "0x1", toBlock: "0x216" },
+      ],
+    });
+  assert.deepEqual(await read(), [1, 500, 501, 525, 526, 534]);
+  assert.deepEqual(calls, [
+    [true, 1, 500],
+    [true, 501, 534],
+    [false, 501, 525],
+    [false, 526, 534],
+  ]);
+  rejectSmall = true;
+  await assert.rejects(read());
+});

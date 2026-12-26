@@ -1,4 +1,4 @@
-import { bscTransport, defaultRpc } from "./bscRpc.mjs";
+import { bscTransport, defaultRpc, logPage } from "./bscRpc.mjs";
 import {
   checkSigner,
   migrateWalletStorage,
@@ -67,6 +67,25 @@ export {
   usdt,
 } from "./paymentTerms.ts";
 const rpcUrl = import.meta.env.VITE_BSC_RPC || defaultRpc;
+
+// The SDK can request a full chain replay when the index is unavailable.
+// Don't start tens of thousands of calls to a public node or truncate history.
+class WalletReads extends ViemRPCInteractor {
+  override async getLogsPaginated(
+    params: Parameters<ViemRPCInteractor["getLogsPaginated"]>[0],
+  ) {
+    if (rpcUrl === defaultRpc) {
+      const end = params.toBlock ?? BigInt(await this.getBlockNumber());
+      if (end - (params.fromBlock ?? 119401440n) >= 50000n) {
+        throw Error(
+          "Full BNB history required. Retry when the index is available or use an archive RPC.",
+        );
+      }
+      return super.getLogsPaginated({ ...params, toBlock: end });
+    }
+    return super.getLogsPaginated(params);
+  }
+}
 export async function quoteInvoice(usdt: string) {
   return priceAtBlock(usdt, rpcUrl);
 }
@@ -183,7 +202,8 @@ export async function unlock(provider: EIP1193Provider) {
     walletInteractor: { type: "EIP1193", provider },
   })
     .withRpcInteractor(
-      new ViemRPCInteractor({
+      new WalletReads({
+        chunkSize: rpcUrl === defaultRpc ? logPage : undefined,
         // The SDK pins viem 2.45. Its Chain type differs from the app's viem
         // 2.57 type. Both use the same public RPC read methods.
         publicClient: publicClient as unknown as ConstructorParameters<
