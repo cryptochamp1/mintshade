@@ -59,5 +59,6 @@ export default defineConfig({
   },
   preview: { port: 3000 },
   build: { target: "es2022", chunkSizeWarningLimit: 800 },
-  optimizeDeps: { exclude: ["@0xbow/privacy-pools-v2-sdk"] },
+  // Prebundle the SDK so Vite serves its CommonJS dependencies as browser modules.
+  optimizeDeps: { include: ["@0xbow/privacy-pools-v2-sdk"] },
 });
