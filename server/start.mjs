@@ -16,6 +16,8 @@ const types = {
   ".wasm": "application/wasm",
   ".json": "application/json",
   ".svg": "image/svg+xml",
+  ".apk": "application/vnd.android.package-archive",
+  ".sha256": "text/plain; charset=utf-8",
   ".webp": "image/webp",
   ".png": "image/png",
   ".txt": "text/plain; charset=utf-8",

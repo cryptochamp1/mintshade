@@ -20,3 +20,4 @@ public/circuits/transact*/
 *.db-journal
 *.pem
 *.key
+!public/downloads/Mintshade-0.2.1-Android-test.apk

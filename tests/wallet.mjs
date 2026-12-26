@@ -155,7 +155,10 @@ try {
     }
     return r.abort();
   });
-  await p.goto(process.env.BASE_URL || "http://localhost:3000");
+  await p.goto(
+    (process.env.BASE_URL || "http://localhost:3000") +
+      (process.env.VITE_LIVE_ONLY === "1" ? "/#app" : "/#demo"),
+  );
   const click = async (name) =>
     p.getByRole("button", { name, exact: true }).first().click();
   if (process.env.VITE_LIVE_ONLY === "1") {

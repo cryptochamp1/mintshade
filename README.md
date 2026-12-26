@@ -23,6 +23,8 @@ npm start
 
 Open [localhost on port 3000](http://localhost:3000). The standalone Node server binds to loopback. Set PORT to change the port. Use the URL it prints. For development use `npm run dev`. Use localhost or HTTPS for the wallet, Web Crypto and clipboard. Serving the static bundle alone omits the private order and demo store services. Run on localhost for development. Do not expose the Vite server publicly.
 
+The homepage at `/` links to the live dapp at `/#app`. Use `/#wallet` for the wallet, `/#team` for the team console and `/#demo` for the simulated local workspace when demo mode is enabled. Existing `/#pay/…` links open directly in checkout.
+
 The source archive includes the four sets of proof files. A fresh checkout needs `npm run circuits` for the larger transfer files. It checks SHA-256 hashes against the installed SDK manifest before saving files. The build repeats these checks. Never substitute unverified proof files. The script retrieves missing artifacts from the [upstream circuit builds](https://github.com/0xbow-io/privacy-pools-v2-monorepo/tree/main/packages/circuits/build). The npm lockfile pins the tested SDK. The checked-in npm configuration handles optional peer conflicts in the embedded wallet dependencies.
 
 ## Vercel and Neon PostgreSQL
@@ -127,7 +129,13 @@ No custom contracts were deployed. The app targets chain 56 and uses [Privacy Po
 
 ## Mobile
 
-Android and iOS use the bundled web client. Build the client before packaging either platform. Demo purchases, account balances and payroll are local simulations. Browser downloads and extension integrations may be unavailable inside a native shell. The debug package is for evaluation only.
+**Install from the website.** Open **Download app** or visit `/#mobile`. Android users can download the [React Native test build](mobile/native/README.md) for ARM phones running Android 7 or later. Check the versioned APK with `cd public/downloads && sha256sum -c Mintshade-0.2.1-Android-test.apk.sha256`. This package is signed with a dedicated test key. It uses the live mainnet website and needs physical device testing. iPhone users can open `/#app` in Safari, tap Share and choose Add to Home Screen. The iOS option installs the web app. There is no native iOS release yet.
+
+The site serves a single versioned test APK and checksum. To update it, verify the signature against the previous release and assetlinks.json, then update the paths in both ignore files, the landing page, the download test and these instructions. Keep signing keys out of the repository.
+
+### Legacy bundled shells
+
+These earlier Android and iOS clients use the bundled web client. Build the client before packaging either platform. Demo purchases, account balances and payroll are local simulations. Browser downloads and extension integrations may be unavailable inside a native shell. The debug package is for evaluation only.
 
 **Android.** Install JDK 21, Android platform 35 and build tools 35.0.0. Set ANDROID_HOME, then run `npm run android`. The build script also accepts BUILD_TOOLS, ANDROID_JAR and ECJ_JAR overrides. It creates a local debug signing key outside tracked files and verifies the APK at `build/android/Mintshade-debug.apk`. Use a recent System WebView on Android 8 or later. Never distribute a release signed with a debug key.
 

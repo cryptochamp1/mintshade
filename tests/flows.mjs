@@ -13,7 +13,7 @@ const click = (s, page = p) =>
   page.getByRole("button", { name: s, exact: true }).first().click();
 const appear = (s) => p.getByText(s, { exact: true }).first().waitFor();
 try {
-  await p.goto(base);
+  await p.goto(base + "/#demo");
   await appear("Total balance");
   await click("Send");
   await p.getByPlaceholder("Wallet address or email").fill("jay@example.org");
@@ -91,7 +91,7 @@ try {
     viewport: { width: 390, height: 844 },
   });
   phone.setDefaultTimeout(60000);
-  await phone.goto(base);
+  await phone.goto(base + "/#demo");
   await phone.waitForTimeout(2100);
   if (process.env.SHOTS)
     await phone.screenshot({ path: process.env.SHOTS + "/phone.png" });

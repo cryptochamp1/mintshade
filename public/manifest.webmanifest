@@ -1,1 +1,1 @@
-{"name":"Mintshade","short_name":"Mintshade","display":"standalone","start_url":"./","background_color":"#071e19","theme_color":"#071e19","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"},{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]}
+{"name":"Mintshade","short_name":"Mintshade","display":"standalone","id":"./","start_url":"./#app","scope":"./","background_color":"#071e19","theme_color":"#071e19","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"},{"src":"icon-192.png","sizes":"192x192","type":"image/png"}]}

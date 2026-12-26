@@ -1,3 +1,4 @@
+import { Landing, landingSections } from "./Landing";
 import { Proof } from "./Proof";
 import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
@@ -1361,6 +1362,22 @@ function Funds({
   );
 }
 function Root() {
+  // Installed wallets load the workspace at the original root URL. The Expo
+  // bridge can also arrive after the React bundle has already mounted.
+  const [embedded, setEmbedded] = useState(
+    () =>
+      "ReactNativeWebView" in window ||
+      matchMedia("(display-mode: standalone)").matches ||
+      ("standalone" in navigator && navigator.standalone === true),
+  );
+  useEffect(() => {
+    const attach = () => {
+      if ("ReactNativeWebView" in window) setEmbedded(true);
+    };
+    window.addEventListener("mintshade:attach", attach);
+    attach();
+    return () => window.removeEventListener("mintshade:attach", attach);
+  }, []);
   const [intro, set] = useState(
     !sessionStorage.getItem("seen") && !location.hash,
   );
@@ -1373,8 +1390,9 @@ function Root() {
   const [generation, lock] = useState(0);
   const pilot = import.meta.env.VITE_LIVE_ONLY === "1";
   const exit = () => {
-    history.replaceState(null, "", location.pathname + location.search);
-    update("");
+    const home = embedded || !hosted ? "" : pilot ? "#app" : "#demo";
+    history.replaceState(null, "", location.pathname + location.search + home);
+    update(home);
     lock((i) => i + 1);
   };
   useEffect(() => {
@@ -1383,6 +1401,8 @@ function Root() {
     refresh();
     return () => window.removeEventListener("hashchange", refresh);
   }, []);
+  if (hosted && !embedded && landingSections.includes(hash))
+    return <Landing section={hash} />;
   // Open direct links outside the demo workspace so no demo-store sync takes place.
   if (hash === "#team")
     return (
@@ -1398,6 +1418,7 @@ function Root() {
     );
   if (
     pilot ||
+    hash === "#app" ||
     hash.startsWith("#pay/") ||
     hash === "#business" ||
     hash === "#wallet"
@@ -1407,7 +1428,9 @@ function Root() {
         <Live
           key={hash + ":" + generation}
           initialMode={
-            hash === "#business" || (pilot && hash !== "#wallet")
+            hash === "#business" ||
+            hash === "#app" ||
+            (pilot && hash !== "#wallet")
               ? "Business"
               : undefined
           }

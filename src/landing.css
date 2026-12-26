@@ -1,0 +1,1252 @@
+.ms-home {
+  --ink: #062e25;
+  --ever: #00644a;
+  --mist: #edf7f1;
+  font:
+    500 16px/1.45 "Inter Variable",
+    sans-serif;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  background: white;
+}
+.ms-home a {
+  text-decoration: none;
+  color: inherit;
+}
+.ms-home a:hover {
+  color: var(--ever);
+}
+.ms-home .logo {
+  gap: 7px;
+  font-size: 26px;
+  letter-spacing: -1.4px;
+}
+.ms-home .logo svg {
+  width: 40px;
+  height: 22px;
+}
+.ms-home .logo b {
+  font-weight: 790;
+}
+.ms-width {
+  width: min(86%, 1240px);
+  margin-inline: auto;
+}
+.ms-hero {
+  background: #eff7ed;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+}
+.ms-hero:before,
+.ms-get:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url(/mint-lake.webp) center bottom / 100% 100% no-repeat;
+  filter: hue-rotate(9deg);
+}
+.ms-hero:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, #f3fffe66, transparent 72%),
+    linear-gradient(110deg, #f0fdfb55 10%, transparent 70%);
+  pointer-events: none;
+}
+.ms-home header,
+.ms-home footer,
+.ms-home nav,
+.ms-ctas,
+.ms-tech > div,
+.ms-tech span,
+.ms-home footer > div,
+.ms-switch {
+  display: flex;
+  align-items: center;
+}
+.ms-home header,
+.ms-home footer {
+  justify-content: space-between;
+  height: 96px;
+  position: relative;
+  z-index: 3;
+}
+.ms-home nav {
+  gap: clamp(22px, 3vw, 50px);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.ms-home nav a,
+.ms-home footer > div a {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  font-weight: 550;
+}
+.ms-home nav a {
+  padding: 10px 0;
+}
+.ms-home nav a:hover,
+.ms-home footer > div a:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.ms-ctas {
+  gap: 14px;
+}
+.ms-home .ms-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  border-radius: 100px;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  padding: 0 26px;
+  gap: 11px;
+  border: 1px solid #06382832;
+  white-space: nowrap;
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s,
+    background 0.2s;
+}
+.ms-home .ms-btn svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+.ms-home .ms-primary,
+.ms-home .ms-primary:hover {
+  background: #053e30;
+  color: white;
+  border-color: #053e30;
+}
+.ms-home .ms-primary:hover {
+  background: #00664c;
+}
+.ms-home .ms-white {
+  background: #ffffffba;
+  color: var(--ink);
+  backdrop-filter: blur(12px);
+}
+.ms-home .ms-white:hover {
+  background: white;
+}
+.ms-home .ms-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 20px #122a2319;
+}
+.ms-home header .ms-btn {
+  height: 46px;
+  padding: 0 21px;
+  font-size: 15px;
+  gap: 10px;
+}
+.ms-home header .ms-btn svg {
+  width: 18px;
+}
+.ms-home .ms-menu {
+  display: none;
+}
+.ms-hero-body {
+  position: relative;
+  min-height: clamp(600px, 49vw, 750px);
+  display: flex;
+  align-items: center;
+  padding-bottom: 3.5vw;
+}
+.ms-network {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px 6px 8px;
+  border: 1px solid #0a563321;
+  background: #ffffff8a;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  font-weight: 560;
+  border-radius: 40px;
+}
+.ms-network i,
+.ms-device i,
+.ms-tether i {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-style: normal;
+}
+.ms-network i {
+  width: 20px;
+  height: 20px;
+  background: #f5be12;
+  color: white;
+}
+.ms-network svg {
+  width: 16px;
+  height: 16px;
+}
+.ms-lead {
+  position: relative;
+  z-index: 1;
+}
+.ms-home h1 {
+  font-family: "Inter Variable", sans-serif;
+  letter-spacing: -0.073em;
+  font-size: clamp(58px, 5.48vw, 80px);
+  line-height: 1.03;
+  font-weight: 570;
+  margin: 24px 0 23px;
+  color: #062f26;
+}
+.ms-home em {
+  font-family: "Instrument Serif", serif;
+  font-weight: 400;
+  font-size: 1.25em;
+  letter-spacing: -0.042em;
+  line-height: 0.98;
+  color: var(--ever);
+}
+.ms-lead p {
+  max-width: 25em;
+  font-size: clamp(17px, 1.33vw, 20px);
+  font-weight: 430;
+  line-height: 1.55;
+  color: #315047;
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
+}
+.ms-lead .ms-ctas {
+  margin-top: 32px;
+}
+.ms-device {
+  position: absolute;
+  right: 11%;
+  font-size: clamp(13px, 1.055vw, 15.9px);
+  width: 19.2em;
+  height: 38.9em;
+  user-select: none;
+  isolation: isolate;
+  pointer-events: none;
+}
+.ms-phone {
+  position: absolute;
+  inset: 0;
+  transform: rotate(6.5deg);
+  border-radius: 3.25em;
+  padding: 0.72em;
+  background: linear-gradient(
+    118deg,
+    #a0a6a2,
+    #fff 6%,
+    #6f706f 14%,
+    #d6d8d3 30%,
+    #989d9a 58%,
+    #eff4f0 87%,
+    #777
+  );
+  box-shadow:
+    0 0 0 1px #434944,
+    inset 0 0 0 1px #f1f4ef,
+    inset 0 0 0 0.21em #838883,
+    inset 0 0 0 0.66em #0b0c0c,
+    2px 3px 0 #4f5552,
+    0 4px 4px #00160f66,
+    0 20px 28px -14px #03251ba1,
+    8px 38px 48px -8px #041e1938;
+}
+.ms-phone:before,
+.ms-phone:after {
+  content: "";
+  position: absolute;
+  top: 8.1em;
+  height: 2.82em;
+  border-radius: 3px 0 0 3px;
+  left: -0.21em;
+  width: 0.22em;
+  background: linear-gradient(90deg, #525851, #d9e2da, #616561);
+  box-shadow: 0 3.4em #858983;
+}
+.ms-phone:after {
+  left: 100%;
+  top: 11em;
+  box-shadow: none;
+  border-radius: 0 3px 3px 0;
+  height: 4.2em;
+}
+.ms-glass {
+  border-radius: 2.56em;
+  background: #fafcfb;
+  overflow: hidden;
+  height: 100%;
+  padding: 0 0.96em;
+  position: relative;
+  color: #08291f;
+}
+.ms-device svg {
+  height: 1.1em;
+  width: 1.1em;
+}
+.ms-status,
+.ms-toolbar,
+.ms-status div,
+.ms-quick,
+.ms-total > div,
+.ms-total small,
+.ms-token,
+.ms-dock,
+.ms-float {
+  display: flex;
+  align-items: center;
+}
+.ms-status,
+.ms-toolbar,
+.ms-quick,
+.ms-dock {
+  justify-content: space-between;
+}
+.ms-status {
+  height: 3.4em;
+  font-size: 0.72em;
+  padding: 0 0.66em 0 1.1em;
+  color: #050907;
+  letter-spacing: 0;
+  font-weight: 710;
+}
+.ms-status span {
+  background: #040404;
+  width: 7.9em;
+  height: 2.13em;
+  border-radius: 8em;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.ms-status span:before {
+  content: "";
+  position: absolute;
+  right: 0.58em;
+  top: 0.61em;
+  height: 0.88em;
+  width: 0.88em;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 56% 34%, #233868, transparent 40%), #0b0d12;
+}
+.ms-status div {
+  gap: 0.23em;
+}
+.ms-status svg {
+  stroke-width: 2.8;
+}
+.ms-status svg:last-child {
+  width: 1.55em;
+  height: 1.55em;
+}
+.ms-toolbar {
+  height: 3em;
+}
+.ms-toolbar .logo {
+  font-size: 1.08em;
+  letter-spacing: -0.055em;
+  gap: 0.35em;
+}
+.ms-toolbar .logo svg {
+  width: 1.44em;
+  height: 0.82em;
+}
+.ms-toolbar > svg {
+  margin-right: 0.2em;
+}
+.ms-total {
+  background:
+    radial-gradient(ellipse at bottom right, #086750, transparent 70%), #053a2e;
+  border-radius: 1.15em;
+  color: white;
+  position: relative;
+  overflow: hidden;
+  padding: 1.25em 1.05em;
+  height: 10.2em;
+  margin-top: 0.43em;
+}
+.ms-total > div {
+  gap: 0.66em;
+  font-size: 0.76em;
+  color: #d4ede3;
+  letter-spacing: -0.01em;
+}
+.ms-total strong {
+  display: block;
+  font-size: 2.04em;
+  font-weight: 610;
+  letter-spacing: -0.05em;
+  margin: 0.14em 0 0.13em;
+  line-height: 1.25;
+}
+.ms-total strong span {
+  color: #daeee4;
+}
+.ms-total small {
+  font-size: 0.65em;
+  color: #79edba;
+  gap: 0.28em;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+.ms-total small span {
+  color: #bdd7cb;
+  font-weight: 400;
+  margin-left: 0.22em;
+}
+.ms-total .ms-chart {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3.28em;
+}
+.ms-quick {
+  padding: 1.08em 0.18em 1.04em;
+  border-bottom: 1px solid #e4eae5;
+}
+.ms-quick div,
+.ms-dock div {
+  display: grid;
+  justify-items: center;
+  gap: 0.57em;
+  font-size: 0.68em;
+  font-weight: 570;
+}
+.ms-quick i {
+  width: 3.55em;
+  height: 3.55em;
+  color: #00654e;
+  background: #e2f5ed;
+}
+.ms-quick svg {
+  width: 1.92em;
+  height: 1.92em;
+  stroke-width: 2.1;
+}
+.ms-assets {
+  font-size: 0.95em;
+  margin: 0.84em 0 0.36em;
+  font-weight: 680;
+  letter-spacing: -0.045em;
+}
+.ms-token {
+  gap: 0.65em;
+  height: 2.82em;
+}
+.ms-token i {
+  width: 2.13em;
+  height: 2.13em;
+  background: #21ad8e;
+  color: #fff;
+  position: relative;
+}
+.ms-token i > svg:first-child {
+  height: 1.53em;
+  width: 1.53em;
+}
+.ms-token i > svg + svg {
+  position: absolute;
+  right: -0.23em;
+  bottom: -0.13em;
+  background: #034133;
+  padding: 0.12em;
+  border-radius: 50%;
+  color: #acffda;
+}
+.ms-token:nth-last-child(2) i {
+  background: #f2ba13;
+}
+.ms-token div,
+.ms-token span {
+  font-weight: 650;
+  font-size: 0.8em;
+}
+.ms-token small {
+  font-size: 0.8em;
+  color: #778680;
+  font-weight: 470;
+}
+.ms-token span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.ms-dock {
+  background: white;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4.15em;
+  border-top: 1px solid #e1eae5;
+  padding: 0 1em 1em;
+  color: #86938e;
+}
+.ms-dock div {
+  font-size: 0.52em;
+  gap: 0.36em;
+}
+.ms-dock div:first-child {
+  color: #026d4e;
+}
+.ms-dock svg {
+  width: 2.25em;
+  height: 2.25em;
+}
+.ms-dock div:nth-child(3) svg {
+  color: #adf9da;
+  background: #073b2d;
+  border-radius: 0.67em;
+  margin-top: -0.85em;
+  width: 3.1em;
+  height: 3.1em;
+  padding: 0.49em;
+}
+.ms-dock:after {
+  content: "";
+  position: absolute;
+  width: 33%;
+  bottom: 0.39em;
+  left: 33%;
+  background: #101914;
+  height: 0.22em;
+  border-radius: 3em;
+}
+.ms-float {
+  position: absolute;
+  left: -7.3em;
+  top: 64%;
+  border-radius: 1.22em;
+  background: #ffffffed;
+  border: 1px solid #ffffff;
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 16px 30px #08291f26,
+    0 2px 8px #08291f0a;
+  padding: 1.01em 1.15em;
+  gap: 0.86em;
+  letter-spacing: -0.025em;
+  animation: ms-arrive 0.6s 0.25s both;
+}
+.ms-float i {
+  width: 2.9em;
+  height: 2.9em;
+  color: #006648;
+  background: #ccf7e6;
+}
+.ms-float i svg {
+  width: 1.55em;
+  height: 1.55em;
+  stroke-width: 2.1;
+}
+.ms-float span {
+  display: block;
+  color: #536b61;
+  font-weight: 480;
+  font-size: 0.83em;
+}
+.ms-float strong {
+  font-size: 1.09em;
+  font-weight: 690;
+  white-space: nowrap;
+}
+.ms-float > svg {
+  width: 1.3em;
+  height: 1.3em;
+  fill: #029c6b;
+  color: white;
+  stroke-width: 2.3;
+}
+@keyframes ms-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.ms-tech {
+  border-bottom: 1px solid #e9efec;
+  background: #fff;
+}
+.ms-tech > div {
+  max-width: 1130px;
+  justify-content: space-between;
+  gap: 26px;
+  min-height: 132px;
+  color: #436258;
+}
+.ms-tech span {
+  white-space: nowrap;
+  gap: 7px;
+  font-size: 26px;
+  font-weight: 670;
+  letter-spacing: -0.06em;
+}
+.ms-tech svg {
+  height: 1.23em;
+  width: 1.23em;
+  stroke-width: 2.7;
+}
+.ms-tech .ms-bnb {
+  font-size: 21px;
+  letter-spacing: -0.022em;
+  font-weight: 760;
+}
+.ms-bnb svg {
+  width: 1.62em;
+  height: 1.62em;
+}
+.ms-tech .ms-pools {
+  font-size: 23px;
+  font-weight: 630;
+}
+.ms-tech .ms-aave {
+  font-size: 29px;
+  font-weight: 710;
+}
+.ms-tether i {
+  background: #436258;
+  width: 1.04em;
+  height: 1.04em;
+}
+.ms-tether i svg {
+  width: 0.84em;
+  height: 0.84em;
+  color: white;
+  stroke-width: 1;
+}
+.ms-tech .ms-privy {
+  font-size: 27px;
+  letter-spacing: -0.045em;
+  font-weight: 590;
+}
+.ms-section {
+  padding-block: 100px;
+}
+.ms-home .ms-section h2,
+.ms-get h2 {
+  display: block;
+  font:
+    570 clamp(42px, 4vw, 62px)/1.1 "Inter Variable",
+    sans-serif;
+  letter-spacing: -0.07em;
+}
+.ms-home h2 em {
+  font-size: 1.15em;
+}
+.ms-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+  margin-top: 46px;
+}
+.ms-feature-grid > div {
+  padding: clamp(20px, 2.3vw, 38px);
+  background: #f3f9f5;
+  border-radius: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.ms-feature-grid > div > svg {
+  width: 54px;
+  height: 54px;
+  padding: 13px;
+  border-radius: 17px;
+  background: #daefe2;
+  color: var(--ever);
+  margin-bottom: 40px;
+}
+.ms-section h3 {
+  font:
+    610 23px/1.25 "Inter Variable",
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+.ms-section p {
+  font-weight: 420;
+  line-height: 1.6;
+  letter-spacing: -0.016em;
+  color: #4b655a;
+  margin: 12px 0 24px;
+}
+.ms-section a,
+.ms-home footer > div a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ms-section a {
+  margin-top: auto;
+  font-weight: 580;
+  font-size: 15px;
+  color: var(--ever);
+}
+.ms-home .ms-section a:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.ms-guide,
+.ms-faq,
+.ms-privacy > div {
+  display: grid;
+  grid-template-columns: 1fr 1.16fr;
+  align-items: start;
+  gap: 7%;
+}
+.ms-guide {
+  border-top: 1px solid #d9e8e1;
+}
+.ms-guide ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.ms-guide li {
+  display: flex;
+  gap: 22px;
+}
+.ms-guide li + li {
+  margin-top: 12px;
+}
+.ms-guide li > span {
+  background: var(--mist);
+  color: var(--ever);
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.ms-guide li:last-child p,
+.ms-privacy h3:last-of-type + p {
+  margin-bottom: 0;
+}
+.ms-switch {
+  width: fit-content;
+  padding: 4px;
+  border-radius: 30px;
+  gap: 3px;
+  background: #ecf3ef;
+  margin-top: 32px;
+}
+.ms-switch button {
+  background: transparent;
+  border: none;
+  border-radius: 30px;
+  font-size: 14px;
+  flex: 1;
+  color: #33594f;
+}
+.ms-switch button[aria-pressed="true"] {
+  color: white;
+  background: var(--ink);
+}
+.ms-privacy {
+  background: #07372b;
+  color: white;
+}
+.ms-privacy p {
+  color: #c7e5d7;
+}
+.ms-home .ms-privacy em,
+.ms-home .ms-privacy a {
+  color: #91e3c3;
+}
+.ms-privacy a {
+  margin-top: 25px;
+}
+.ms-faq details {
+  border-bottom: 1px solid #d9e8e1;
+}
+.ms-faq summary {
+  list-style: none;
+  font-weight: 570;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 23px 0;
+  letter-spacing: -0.03em;
+}
+.ms-faq summary::-webkit-details-marker {
+  display: none;
+}
+.ms-faq details[open] svg {
+  transform: rotate(180deg);
+}
+.ms-faq p {
+  margin-top: 0;
+}
+.ms-get {
+  position: relative;
+  isolation: isolate;
+  background: #f2faee;
+}
+.ms-get:before {
+  background-size: cover;
+  background-position: center 58%;
+}
+.ms-get > div {
+  padding-block: 84px;
+}
+.ms-get h2 {
+  max-width: 9em;
+}
+.ms-get em {
+  display: block;
+}
+.ms-get .ms-ctas {
+  margin-top: 28px;
+}
+.ms-home footer > div {
+  gap: 32px;
+}
+.ms-home dialog {
+  color: var(--ink);
+}
+.ms-home dialog .ms-switch {
+  margin-top: 0;
+  width: 100%;
+}
+.ms-install {
+  text-align: center;
+}
+.ms-install h3 {
+  letter-spacing: -0.04em;
+  margin: 23px 0 5px;
+  font-size: 21px;
+}
+.ms-install p,
+.ms-install ol,
+.ms-install > a:not(.ms-btn) {
+  font-size: 14px;
+  font-weight: 430;
+  color: #506659;
+  letter-spacing: -0.01em;
+}
+.ms-install > a:not(.ms-btn) {
+  display: inline-block;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-top: 10px;
+  color: var(--ever);
+}
+.ms-install .ms-btn {
+  height: 50px;
+  margin: 20px 0 15px;
+  width: 100%;
+}
+.ms-install ol {
+  text-align: left;
+  padding-left: 18px;
+  margin-bottom: 0;
+}
+.ms-install li {
+  margin-top: 9px;
+}
+.ms-install li svg {
+  vertical-align: text-bottom;
+  color: var(--ever);
+  width: 17px;
+  height: 17px;
+}
+.ms-qr {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  margin: 24px 0 18px;
+  font-size: 13px;
+  color: #506659;
+  font-weight: 470;
+}
+.ms-qr svg {
+  width: 126px;
+  height: 126px;
+}
+@media (min-width: 1600px) {
+  .ms-hero:before {
+    background-size: 100% 100%;
+  }
+  .ms-hero-body {
+    padding-bottom: 64px;
+  }
+}
+@media (max-width: 1190px) {
+  .ms-device {
+    right: 8%;
+    font-size: clamp(11px, 1.11vw, 13px);
+  }
+  .ms-home h1 {
+    font-size: 5.65vw;
+  }
+  .ms-lead p {
+    max-width: 39vw;
+  }
+  .ms-tech span {
+    font-size: 23px;
+  }
+  .ms-tech .ms-bnb {
+    font-size: 18px;
+  }
+  .ms-tech .ms-pools {
+    font-size: 20px;
+  }
+  .ms-tech .ms-aave,
+  .ms-tech .ms-privy {
+    font-size: 24px;
+  }
+  .ms-home .ms-btn {
+    font-size: 15px;
+    height: 50px;
+    padding: 0 20px;
+  }
+  .ms-section {
+    padding-block: 78px;
+  }
+}
+@media (max-width: 970px) {
+  .ms-width {
+    width: 90%;
+  }
+  .ms-home header {
+    height: 80px;
+  }
+  .ms-home nav {
+    gap: 20px;
+  }
+  .ms-home nav a {
+    font-size: 14px;
+  }
+  .ms-home header .ms-btn {
+    height: 40px;
+    font-size: 14px;
+    padding: 0 16px;
+  }
+  .ms-home .logo {
+    font-size: 22px;
+  }
+  .ms-home .logo svg {
+    width: 33px;
+  }
+  .ms-toolbar .logo {
+    font-size: 1.08em;
+    gap: 0.3em;
+    letter-spacing: -0.05em;
+  }
+  .ms-toolbar .logo svg {
+    width: 1.44em;
+  }
+  .ms-device {
+    right: 7%;
+    font-size: 1.21vw;
+  }
+  .ms-hero-body {
+    min-height: 535px;
+  }
+  .ms-hero:before {
+    background-size: 119% 100%;
+    background-position: 48% bottom;
+  }
+  .ms-tech > div {
+    min-height: 98px;
+    gap: 14px;
+  }
+  .ms-tech .ms-bnb {
+    font-size: 15px;
+  }
+  .ms-tech .ms-pools {
+    font-size: 17px;
+  }
+  .ms-tech .ms-aave,
+  .ms-tech .ms-privy,
+  .ms-tech span {
+    font-size: 20px;
+    gap: 4px;
+  }
+  .ms-feature-grid {
+    gap: 12px;
+  }
+  .ms-section h3 {
+    font-size: 20px;
+  }
+  .ms-section p,
+  .ms-section a {
+    font-size: 15px;
+  }
+  .ms-ctas {
+    gap: 10px;
+  }
+  .ms-lead p {
+    max-width: 43vw;
+    font-size: 16px;
+  }
+  .ms-home .ms-btn {
+    padding: 0 16px;
+    gap: 7px;
+  }
+}
+@media (max-width: 760px) {
+  .ms-home header {
+    height: 77px;
+    gap: 10px;
+  }
+  .ms-home nav {
+    display: none;
+  }
+  .ms-home nav.is-open {
+    display: grid;
+    top: calc(100% - 4px);
+    width: 100%;
+    z-index: 3;
+    background: #fff;
+    padding: 12px 22px;
+    border-radius: 18px;
+    box-shadow: 0 16px 48px #073c2a26;
+    gap: 0;
+  }
+  .ms-home nav a {
+    padding: 13px 0;
+    font-size: 16px;
+  }
+  .ms-home nav a + a {
+    border-top: 1px solid #edf2ed;
+  }
+  .ms-home .ms-menu {
+    display: inline-flex;
+    padding: 2px;
+    border: none;
+    background: none;
+    height: 40px;
+  }
+  .ms-home .ms-menu svg {
+    width: 24px;
+    height: 24px;
+  }
+  .ms-home header .ms-btn {
+    margin-left: auto;
+    height: 38px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .ms-home header .ms-btn svg {
+    width: 16px;
+  }
+  .ms-hero-body {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    padding: clamp(34px, 7vw, 55px) 0 51px;
+  }
+  .ms-hero:before {
+    background-size: auto 65%;
+    background-position: 64% 100%;
+    mask-image: linear-gradient(transparent 35%, black 62%);
+  }
+  .ms-hero:after {
+    background: linear-gradient(175deg, #f4fffb8a, transparent 66%);
+  }
+  .ms-home h1 {
+    font-size: clamp(35px, 11.3vw, 68px);
+    line-height: 1.075;
+    margin: 18px 0;
+  }
+  .ms-home h1 em {
+    font-size: 1.29em;
+  }
+  .ms-network {
+    font-size: 12px;
+    padding: 5px 10px 5px 6px;
+  }
+  .ms-network i {
+    width: 17px;
+    height: 17px;
+  }
+  .ms-network svg {
+    height: 14px;
+    width: 14px;
+  }
+  .ms-lead p {
+    max-width: min(93%, 410px);
+    font-size: 16px;
+    line-height: 1.5;
+    margin-inline: auto;
+    text-wrap: balance;
+  }
+  .ms-lead .ms-ctas {
+    margin-top: 24px;
+    justify-content: center;
+  }
+  .ms-device {
+    position: relative;
+    right: auto;
+    left: 3%;
+    font-size: clamp(10px, 2.97vw, 13.5px);
+    margin-top: 45px;
+    text-align: left;
+  }
+  .ms-float {
+    left: -5.1em;
+  }
+  .ms-tech > div {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 18px 32px;
+    padding: 28px 0;
+  }
+  .ms-tech .ms-pools {
+    font-size: 18px;
+  }
+  .ms-tech .ms-bnb {
+    font-size: 16px;
+  }
+  .ms-tech .ms-aave,
+  .ms-tech .ms-privy,
+  .ms-tech span {
+    font-size: 21px;
+  }
+  .ms-section {
+    padding-block: 54px;
+  }
+  .ms-home .ms-section h2,
+  .ms-get h2 {
+    font-size: clamp(35px, 7.7vw, 50px);
+  }
+  .ms-feature-grid,
+  .ms-guide,
+  .ms-faq,
+  .ms-privacy > div {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+  .ms-feature-grid {
+    margin-top: 27px;
+    gap: 14px;
+  }
+  .ms-feature-grid > div {
+    padding: 25px;
+  }
+  .ms-feature-grid > div > svg {
+    margin-bottom: 24px;
+    width: 46px;
+    height: 46px;
+    padding: 10px;
+  }
+  .ms-guide li {
+    gap: 15px;
+  }
+  .ms-guide .ms-switch {
+    margin-top: 24px;
+  }
+  .ms-faq summary {
+    font-size: 16px;
+    padding: 18px 0;
+  }
+  .ms-get > div {
+    padding-block: 56px 90px;
+  }
+  .ms-get:before {
+    background-position: 45% 58%;
+  }
+  .ms-home footer {
+    flex-direction: column;
+    height: auto;
+    gap: 24px;
+    padding: 36px 0;
+  }
+  .ms-home footer > div {
+    gap: 24px;
+  }
+  .ms-qr {
+    display: none;
+  }
+}
+@media (max-width: 470px) {
+  .ms-hero:before {
+    background-size: 240% 60%;
+    background-position: 64% bottom;
+    mask-image: linear-gradient(transparent 40%, black 55%);
+  }
+  .ms-home .ms-btn {
+    font-size: 14px;
+    height: 48px;
+    padding: 0 15px;
+  }
+  .ms-home .ms-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+  .ms-tech > div {
+    gap: 15px 21px;
+  }
+  .ms-tech .ms-aave,
+  .ms-tech .ms-privy,
+  .ms-tech span {
+    font-size: 19px;
+  }
+  .ms-tech .ms-bnb {
+    font-size: 14px;
+  }
+  .ms-tech .ms-pools {
+    font-size: 16px;
+  }
+  .ms-home dialog article {
+    padding: 20px;
+  }
+}
+@media (max-width: 374px) {
+  .ms-home header .ms-btn {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .ms-home header .logo {
+    font-size: 19px;
+    gap: 4px;
+  }
+  .ms-home header .logo svg {
+    width: 27px;
+  }
+  .ms-home .ms-btn {
+    padding-inline: 10px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .ms-home .ms-ctas {
+    gap: 6px;
+  }
+  .ms-lead p {
+    font-size: 15px;
+  }
+  .ms-home .ms-menu svg {
+    width: 20px;
+  }
+  .ms-float {
+    left: -4em;
+  }
+  .ms-home footer > div {
+    gap: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-float {
+    animation: none;
+  }
+  .ms-home .ms-btn {
+    transition: none;
+  }
+}
