@@ -495,7 +495,7 @@ export function advise(
         period +
         ". Invoice face value of " +
         paid.length +
-        " verified or delivered orders. Buyers settle in ppUSDT shares. Redeemable value and fees can differ.",
+        " verified or delivered orders. Check Reports for USDT and private share receipts. Redeemable value and fees can differ.",
     );
   if (intent === "revenue")
     return answer(

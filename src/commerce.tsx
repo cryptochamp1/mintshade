@@ -187,7 +187,7 @@ export function Editor({
             <div className="note">
               <ShieldCheck />
               <span>
-                BNB Chain mainnet · The buyer pays in ppUSDT shares. Review the
+                BNB Chain mainnet · Choose payment options and review the
                 10-minute quote in your wallet.
               </span>
             </div>
@@ -646,7 +646,8 @@ export function Commerce({
             <Line label="Price" value={money(bridge.price) + " USDT"} />
             <p>
               The live wallet creates a separate BNB Chain request for this
-              price in ppUSDT shares. The demo listing stays unchanged.
+              price. Choose payment options in the wallet. The demo listing
+              stays unchanged.
             </p>
             {bridge.file && (
               <div className="note">

@@ -48,6 +48,13 @@ async function readBody(req) {
 }
 
 // The browser encrypts the delivery. The server only checks the envelope format.
+// Existing deliveries are pure base64. A tagged pair preserves both opaque
+// envelopes in the same atomic order update, including on database upgrades.
+function unpack(value) {
+  if (!value?.startsWith("p1:")) return { payload: value };
+  const [, payment, file] = value.split(":");
+  return { payment, payload: file || null };
+}
 function envelope(payload) {
   if (payload === undefined) return null;
   if (typeof payload !== "string")
@@ -126,8 +133,14 @@ function transition(order, body, owner, meta, now) {
     }
     if (!order.attemptHash || !same(order.attemptHash, attemptHash))
       conflict("This invoice is unavailable. Check its status before paying.");
-    if (action === "submit" && order.status === "Reserved")
+    if (action === "submit" && order.status === "Reserved") {
+      if (body.payment !== undefined) {
+        if (typeof body.payment !== "string" || body.payment.length > 512)
+          throw new RequestError("Invalid payment envelope.");
+        order.payload = "p1:" + envelope(body.payment) + ":";
+      }
       order.status = "Submitted";
+    }
     return;
   }
   if (!owner) deny();
@@ -154,9 +167,12 @@ function transition(order, body, owner, meta, now) {
     case "deliver": {
       if (!["Verified", "Delivered"].includes(order.status)) conflict();
       const payload = envelope(body.payload);
-      if (order.status === "Delivered" && payload !== order.payload)
+      const previous = unpack(order.payload);
+      if (order.status === "Delivered" && payload !== previous.payload)
         conflict("This delivery is final.");
-      order.payload = payload;
+      order.payload = previous.payment
+        ? "p1:" + previous.payment + ":" + (payload ?? "")
+        : payload;
       order.status = "Delivered";
       return;
     }
@@ -258,13 +274,15 @@ export function privateOrders(folder = resolve(".local")) {
         );
       }
 
-      const { status, digest, expiresAt, updatedAt, payload } = row;
+      const { status, digest, expiresAt, updatedAt } = row;
+      const { payment, payload } = unpack(row.payload);
       return {
         status,
         digest,
         expiresAt,
         updatedAt,
         ...(payload ? { payload } : {}),
+        ...(payment ? { payment } : {}),
         ...(meta.quote
           ? { quote: meta.quote, rootDigest: meta.rootDigest }
           : {}),

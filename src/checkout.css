@@ -1,0 +1,62 @@
+.pay-choice .pay-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.pay-choice .pay-options button {
+  min-height: 70px;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 12px;
+  line-height: 1.35;
+  white-space: normal;
+  gap: 10px;
+}
+.pay-options button[aria-pressed="true"] {
+  background: rgba(20, 182, 131, 0.1);
+  border-color: #16ad86;
+  box-shadow: inset 0 0 0 1px #16ad86;
+}
+.pay-options button svg {
+  flex: none;
+}
+.pay-options button small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+.pay-choice label.accept-standard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.pay-choice .accept-standard input {
+  width: 19px;
+  height: 19px;
+  min-height: 0;
+  flex: none;
+  accent-color: #078464;
+}
+.standard-pay small,
+.payment-page .buyer-invoice strong,
+.payment-page .sign-heading h2 {
+  overflow-wrap: anywhere;
+}
+.payment-page .pay-choice small {
+  line-height: 1.5;
+}
+@media (max-width: 430px) {
+  .pay-choice .pay-options button {
+    font-size: 13px;
+    padding: 9px;
+    gap: 6px;
+  }
+  .pay-choice .pay-options svg {
+    width: 16px;
+  }
+  .pay-choice .pay-options {
+    gap: 6px;
+  }
+}

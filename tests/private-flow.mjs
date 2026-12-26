@@ -27,7 +27,7 @@ import {
 import { identity, profile } from "./sdk-fixture.mjs";
 import { privateOrders } from "../server/private.mjs";
 import { vault } from "../src/checkChain.mjs";
-import { share } from "../src/paymentTerms.ts";
+import { share, usdt } from "../src/paymentTerms.ts";
 const hash = await PoseidonHashService.create();
 const merchant = identity("0x" + "11".repeat(20)),
   buyer = identity("0x" + "22".repeat(20));
@@ -50,7 +50,11 @@ export async function unlock(){
   const call=(name,...args)=>window.apiSession(name,args);
   const session=new Proxy({},{get:(_,name)=>(...args)=>call(name,...args)});
   return {...await call("info"),session,check:async()=>{},
-    prepare:async(mode,token,amount,destination,request)=>{
+    prepare:async(mode,token,amount,destination,request,commitment)=>{
+      if((mode==="Earn" && amount==="39") || (mode==="Redeem" && amount==="${quote.shares}" && commitment)){
+         if(destination.toLowerCase()!=="${merchant.ownerAddress.toLowerCase()}")throw Error("Unexpected conversion recipient");
+         return {summary:"Merchant "+mode+" preview for "+amount,send:()=>call("conversion",mode,amount,commitment)};
+      }
       if(mode==="Earn" || mode==="Redeem"){
         if(mode==="Redeem" && (amount!=="50" || token!=="ppUSDT" || destination.toLowerCase()!=="${buyer.ownerAddress.toLowerCase()}")) throw Error("Unexpected redemption parameters");
         return {summary:"Isolated "+mode+" preview for "+amount,send:()=>{throw Error("Yield broadcasts disabled")}};
@@ -151,7 +155,19 @@ const capture = async (p, file) => {
   );
 };
 try {
-  for (const file of verifyBNB ? [true] : [true, false]) {
+  for (const [standard, file] of verifyBNB
+    ? [[false, true]]
+    : [
+        [true, false],
+        [true, true],
+        [false, false],
+        [false, true],
+      ]) {
+    const dual = standard || !file;
+    const converted = [];
+    let transaction;
+    const publicTx = toHex(100n, { size: 32 });
+    const price = parseUnits("39", 18);
     let validReceipt = false,
       prepared;
     const blockHash = toHex(77n, { size: 32 });
@@ -163,7 +179,58 @@ try {
       slots: 1,
     });
     const payouts = [];
-    function rpc(method) {
+    function rpc(method, params) {
+      if (standard) {
+        if (method === "eth_call")
+          return toHex(params[0].data.startsWith("0xa9059cbb") ? 1n : price, {
+            size: 32,
+          });
+        if (method === "eth_estimateGas") return "0x12345";
+        if (method === "eth_gasPrice") return "0x5";
+        if (method === "eth_getBalance") return "0x100000000";
+        const meta = {
+          blockHash,
+          blockNumber: "0x8000000",
+          transactionIndex: "0x0",
+          from: buyer.ownerAddress,
+          to: usdt,
+        };
+        if (method === "eth_getTransactionByHash")
+          return {
+            ...meta,
+            chainId: "0x38",
+            hash: publicTx,
+            type: "0x0",
+            value: "0x0",
+            nonce: "0x0",
+            gas: "0x12345",
+            input: transaction.data,
+          };
+        if (method === "eth_getTransactionReceipt")
+          return {
+            ...meta,
+            transactionHash: publicTx,
+            status: "0x1",
+            gasUsed: "0x12",
+            cumulativeGasUsed: "0x12",
+            type: "0x0",
+            logs: [
+              {
+                ...meta,
+                transactionHash: publicTx,
+                address: usdt,
+                logIndex: "0x0",
+                removed: false,
+                topics: [
+                  keccak256(toHex("Transfer(address,address,uint256)")),
+                  padHex(buyer.ownerAddress),
+                  padHex(merchant.ownerAddress),
+                ],
+                data: toHex(validReceipt ? price : price - 1n, { size: 32 }),
+              },
+            ],
+          };
+      }
       if (method === "eth_chainId") return "0x38";
       if (method === "eth_getBlockByNumber")
         return { hash: blockHash, number: "0x8000000", transactions: [] };
@@ -239,15 +306,34 @@ try {
         )
           return r.continue();
         if (!r.request().url().startsWith(defaultRpc)) return r.abort();
-        const { id, method } = r.request().postDataJSON();
-        return r.fulfill({ json: { jsonrpc: "2.0", id, result: rpc(method) } });
+        const { id, method, params } = r.request().postDataJSON();
+        return r.fulfill({
+          json: { jsonrpc: "2.0", id, result: rpc(method, params) },
+        });
+      });
+      await p.exposeFunction("fixtureWallet", ({ method, params }) => {
+        if (method === "eth_chainId") return "0x38";
+        if (method === "eth_accounts" || method === "eth_requestAccounts")
+          return [buyer.ownerAddress];
+        assert(isBuyer && standard);
+        assert.equal(method, "eth_sendTransaction");
+        assert(!transaction);
+        transaction = params[0];
+        assert.equal(transaction.to.toLowerCase(), usdt.toLowerCase());
+        assert.equal(transaction.data.length, 202);
+        return publicTx;
       });
       await p.addInitScript(() => {
-        window.ethereum = {};
+        window.ethereum = { request: window.fixtureWallet };
         sessionStorage.setItem("seen", "1");
       });
       let registered = !isBuyer;
       await p.exposeFunction("apiSession", async (name, args) => {
+        if (name === "conversion") {
+          assert(!isBuyer);
+          converted.push(args);
+          return toHex(99n, { size: 32 });
+        }
         if (name === "info") {
           const { ownerAddress, orderKey } = isBuyer ? buyer : merchant;
           return { ownerAddress, orderKey };
@@ -343,7 +429,7 @@ try {
           });
           return txHash;
         }
-        if (name === "discoverNotes" && isBuyer) return;
+        if (name === "discoverNotes" && (isBuyer || standard)) return;
         if (name === "discoverNotes") {
           await seller.discovery.discoverNotes({ fromBlock: "0x0" });
           return;
@@ -371,6 +457,8 @@ try {
     if (file) await capture(m, "invoice-draft");
     await click(m, "Continue to live wallet");
     await click(m, "Connect browser wallet");
+    if (dual) await m.getByLabel(/Let buyers pay/).check();
+    if (!file) await m.locator(".pay-options button").first().click();
     await click(m, "Get live quote");
     await wait(m, quote.shares + " ppUSDT");
     if (file) await capture(m, "share-quote");
@@ -436,6 +524,51 @@ try {
     await p.goto(link);
     await wait(p, "Connect browser wallet");
     if (file) await capture(p, "buyer-invoice");
+    if (dual && !standard)
+      await p.locator(".pay-options button").last().click();
+    if (standard) {
+      await capture(p, "standard-" + file);
+      await click(p, "Connect browser wallet");
+      await click(p, "Review 39.00 USDT");
+      await capture(p, "standard-review");
+      assert(!transaction);
+      await click(p, "Confirm on BNB Chain");
+      await wait(p, /Payment submitted/);
+      assert(transaction);
+      assert(
+        !apiBodies.some(
+          (body) =>
+            body.includes(publicTx) || body.includes(merchant.ownerAddress),
+        ),
+      );
+      await click(m, "Sync & verify payments");
+      await wait(m, /transfer log mismatch/);
+      assert.equal(await p.getByText(/Download guide/).count(), 0);
+      validReceipt = true;
+      await click(m, "Retry verification");
+      if (!file) await click(m, "Confirm manual delivery");
+      await wait(p, "Delivered");
+      if (file) await wait(p, "Download guide.txt");
+      await p.reload();
+      await wait(p, "Delivered");
+      await click(m, "Treasury");
+      if (file) {
+        await click(m, "Review private deposit");
+        await wait(m, "Merchant Earn preview for 39");
+        await click(m, "Confirm on BNB Chain");
+        await wait(m, "Conversion receipt");
+        assert.equal(converted.length, 1);
+        assert.equal(await m.getByText("Review private deposit").count(), 0);
+      } else await wait(m, /No verified receipts/);
+      console.log(
+        "PASS USDT to",
+        file ? "private USDT" : "USDT",
+        "with incorrect amount rejected and verified delivery",
+      );
+      await m.close();
+      await p.close();
+      continue;
+    }
     await click(p, "Connect browser wallet");
     const count = attempts;
     await click(p, "Register wallet");
@@ -651,6 +784,16 @@ try {
         "PASS encrypted contacts, recurring draft, confirmed mock refund and pay run, CSV, treasury, mobile, Privacy Center, Copilot, verified backup",
       );
     }
+    if (!file) {
+      await click(m, "Treasury");
+      await m.getByRole("button", { name: /Review redemption/ }).click();
+      await wait(m, "Merchant Redeem preview for " + quote.shares);
+      await click(m, "Confirm on BNB Chain");
+      await wait(m, "Conversion receipt");
+      assert.equal(converted.length, 1);
+      assert(converted[0][2]);
+      console.log("PASS private USDT to USDT using the matched note");
+    }
     for (const body of apiBodies) {
       assert(
         !body.includes(item) &&
@@ -676,7 +819,7 @@ try {
   console.error(errors);
   for (const p of pages)
     if (!p.isClosed())
-      console.error((await p.locator("body").innerText()).slice(-950));
+      console.error((await p.locator("body").innerText()).slice(-1950));
   console.error(e);
   process.exitCode = 1;
 } finally {

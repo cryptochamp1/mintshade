@@ -1,3 +1,4 @@
+import { verifyPublic } from "./publicPayment";
 import { useEffect, useRef, useState } from "react";
 import {
   Bell,
@@ -26,6 +27,7 @@ import {
   reconcileOrder,
   matchNote,
   readAttempt,
+  rememberSubmission,
   pinSeller,
   redactedReceipt,
 } from "./settlement";
@@ -35,7 +37,15 @@ function codeOf(link: Checkout) {
   return link.code.slice(0, 8).toUpperCase();
 }
 
-export function Terms({ link }: { link: Checkout }) {
+export function Terms({
+  link,
+  status,
+  buyer,
+}: {
+  link: Checkout;
+  status?: Status;
+  buyer?: boolean;
+}) {
   const [whole, decimals = ""] = link.amount.split(".");
   const rounded =
     decimals.length > 6 && !(whole === "0" && decimals.startsWith("000000"));
@@ -54,7 +64,29 @@ export function Terms({ link }: { link: Checkout }) {
         {link.price && (
           <Line label="Invoice total" value={link.price + " USDT"} />
         )}
-        <Line label="Merchant receives" value={value} />
+        {buyer &&
+        link.payTo &&
+        status?.status === "Open" ? null : link.payTo ? (
+          <Line
+            label={
+              status?.publicHash ||
+              status?.status === "Verified" ||
+              status?.status === "Delivered"
+                ? "Payment"
+                : "Accepted"
+            }
+            value={
+              status?.publicHash
+                ? link.price + " USDT"
+                : status?.status === "Verified" ||
+                    status?.status === "Delivered"
+                  ? value
+                  : "USDT or private USDT"
+            }
+          />
+        ) : (
+          <Line label="Merchant receives" value={value} />
+        )}
         {link.due && (
           <Line
             label="Invoice due"
@@ -74,6 +106,7 @@ export function Terms({ link }: { link: Checkout }) {
         <details>
           <summary>{rounded ? "Exact amount & fees" : "Quote details"}</summary>
           <p>
+            {link.payTo ? "Private option · " : ""}
             {link.amount} {link.token} before relay fees.{" "}
             {link.block && (
               <>
@@ -188,6 +221,7 @@ function Receipt({ link, state }: { link: Checkout; state: Status }) {
 }
 
 function Recovery({ link }: { link: Checkout }) {
+  const [reference, input] = useState("");
   const [record, load] = useState<Awaited<ReturnType<typeof readAttempt>>>();
   const [message, report] = useState("");
   const [busy, wait] = useState(false);
@@ -230,7 +264,10 @@ function Recovery({ link }: { link: Checkout }) {
             onClick={async () => {
               wait(true);
               try {
-                await service(link, "submit", { attempt: record.attempt });
+                await service(link, "submit", {
+                  attempt: record.attempt,
+                  publicHash: record.publicPayment ? record.hash : undefined,
+                });
                 report("Merchant notified. Checking status…");
               } catch {
                 report(
@@ -249,6 +286,37 @@ function Recovery({ link }: { link: Checkout }) {
           If interrupted, check wallet history and ask the merchant to sync
           using order {codeOf(link)}. Never send your access link.
         </p>
+      )}
+      {record?.publicPayment && !record.hash && link.payTo && (
+        <>
+          <Field name="Already sent? USDT transaction hash">
+            <input
+              placeholder="0x…"
+              value={reference}
+              onChange={(e) => input(e.target.value.trim())}
+            />
+          </Field>
+          <button
+            disabled={busy || !reference}
+            onClick={async () => {
+              wait(true);
+              try {
+                await verifyPublic(link, reference, link.payTo!);
+                await rememberSubmission(link, reference);
+                load(await readAttempt(link));
+                report("Transfer checked. Retry the notification below.");
+              } catch {
+                report(
+                  "No matching confirmed transfer yet. Wait for three confirmations and check the hash.",
+                );
+              } finally {
+                wait(false);
+              }
+            }}
+          >
+            Check transfer
+          </button>
+        </>
       )}
       {message && <small role="status">{message}</small>}
     </div>
@@ -290,7 +358,7 @@ export function BuyerOrder({
   }, [state?.payload, status, link.currentFragment]);
   return (
     <section className="panel stack order-card buyer-invoice">
-      {state && <Terms link={link} />}
+      {state && <Terms link={link} status={state} buyer />}
       {error && (
         <div className="error" role="alert">
           {error}
@@ -303,6 +371,8 @@ export function BuyerOrder({
           <details>
             <summary>What stays private?</summary>
             <p>
+              {link.payTo &&
+                "Standard USDT payments expose the sender, recipient and amount. This link includes the seller’s wallet. "}
               A relayed in-pool transfer shields both addresses and the payment
               amount from public chain observers. Timing, public tags, relay
               fees, funding deposits and exits can still be visible. The order
@@ -637,7 +707,10 @@ export function PrivateOrder({
   useEffect(() => {
     if (!published) return;
     let current = true;
-    reconcileOrder(account, sale, snapshot)
+    reconcileOrder(account, sale, snapshot, false, (initial) => {
+      if (current && initial.publicHash && initial.status === "Submitted")
+        set(initial);
+    })
       .then((result) => {
         if (current) {
           set(result);
@@ -651,6 +724,26 @@ export function PrivateOrder({
       current = false;
     };
   }, [published, snapshot]);
+  useEffect(() => {
+    if (!published || !status?.publicHash || status.status !== "Submitted")
+      return;
+    let active = true;
+    const timer = setInterval(async () => {
+      try {
+        const next = await reconcileOrder(account, sale, snapshot);
+        if (active) {
+          set(next);
+          fail("");
+        }
+      } catch {
+        /* the first error remains visible alongside manual retry */
+      }
+    }, 12000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [published, status?.publicHash, state, snapshot]);
   useEffect(() => {
     if (!status) return;
     const { latest: _checkout, payload: _file, ...safe } = status;
@@ -694,14 +787,25 @@ export function PrivateOrder({
   const disabled = busy || working;
   return (
     <article className="stack sale order-card">
-      <Terms link={link} />
+      <Terms link={link} status={status} />
+      {link.price && <small>Preferred balance · {link.settle}</small>}
+      {(state === "Verified" || state === "Delivered") &&
+        link.price &&
+        (status?.publicHash ? "USDT" : "ppUSDT") !== link.settle && (
+          <small>
+            Paid in {status?.publicHash ? "USDT" : "private USDT"}. Review
+            conversion in Treasury.
+          </small>
+        )}
       <strong className="green">
         {status?.canceled
           ? "Canceled"
           : (state === "Open" || !state) && expired
             ? "Expired"
             : state === "Submitted"
-              ? "Submitted · Sync to verify"
+              ? status?.publicHash
+                ? "Submitted · Checking BNB Chain"
+                : "Submitted · Sync to verify"
               : state === "Reserved"
                 ? "Payment attempt reserved"
                 : state || (published ? "Checking order…" : "Backup required")}
@@ -851,7 +955,7 @@ export function PrivateOrder({
       {(state === "Verified" || state === "Delivered") && (
         <>
           <Receipt link={link} state={status!} />
-          {refund && (
+          {refund && !status?.publicHash && (
             <button disabled={disabled} onClick={() => refund(sale)}>
               Manage refund
             </button>

@@ -32,6 +32,9 @@ export type Payout = {
   hash?: string;
 };
 export type Book = {
+  acceptPublic?: boolean;
+  settle?: "USDT" | "ppUSDT";
+  conversions?: Record<string, string>;
   store: string;
   contacts: Contact[];
   schedules: Schedule[];
@@ -73,6 +76,17 @@ function validate(data: unknown): Book {
   const b = data as Book;
   if (
     !b ||
+    (b.acceptPublic !== undefined && typeof b.acceptPublic !== "boolean") ||
+    (b.settle !== undefined && !["USDT", "ppUSDT"].includes(b.settle)) ||
+    (b.conversions !== undefined &&
+      (!b.conversions ||
+        typeof b.conversions !== "object" ||
+        Array.isArray(b.conversions) ||
+        Object.entries(b.conversions).some(
+          ([k, v]) =>
+            !/^0x[0-9a-f]{64}$/i.test(k) ||
+            (v !== "Review required" && !/^0x[0-9a-f]{64}$/i.test(v)),
+        ))) ||
     typeof b.store !== "string" ||
     !Array.isArray(b.contacts) ||
     !Array.isArray(b.schedules) ||
@@ -151,6 +165,9 @@ export async function restoreBook(a: Wallet, raw: unknown) {
   await changeBook(a, (b) => ({
     ...b,
     store: b.store || restored.store,
+    acceptPublic: b.acceptPublic ?? restored.acceptPublic,
+    settle: b.settle ?? restored.settle,
+    conversions: { ...restored.conversions, ...b.conversions },
     workspace: b.workspace || restored.workspace,
     reserve: b.reserve === "0" ? restored.reserve : b.reserve,
     contacts: merge(b.contacts, restored.contacts),

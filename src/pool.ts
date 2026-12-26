@@ -241,6 +241,7 @@ export async function unlock(provider: EIP1193Provider) {
     amount: string,
     destination: string,
     request?: PaymentRequest,
+    receiptCommitment?: string,
   ) {
     await check();
     const tokenId = tokens[token];
@@ -351,7 +352,13 @@ export async function unlock(provider: EIP1193Provider) {
       };
     }
     const notes = (await session.exportAccount()).notes;
-    const note = selectNote(notes, token, value);
+    const note = selectNote(
+      receiptCommitment
+        ? notes.filter((n) => n.commitment === receiptCommitment)
+        : notes,
+      token,
+      value,
+    );
     const spend = {
       token,
       value,

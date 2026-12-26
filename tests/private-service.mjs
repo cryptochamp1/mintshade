@@ -278,3 +278,34 @@ test("renewal preserves the original invoice, blocks stale tabs and late replace
     "Verified",
   );
 });
+
+test("an opaque USDT reference survives immutable file delivery and submission retries", async (t) => {
+  const { owner, buyer, call, defaults } = await fixture(t);
+  const attempt = fresh(16);
+  await call(owner, defaults);
+  await call(buyer, { action: "reserve", attempt });
+  const submit = { action: "submit", attempt };
+  for (const payment of ["bad", "a".repeat(516), {}])
+    assert.equal((await call(buyer, { ...submit, payment })).code, 400);
+  const payment = randomBytes(94).toString("base64");
+  const payload = randomBytes(83).toString("base64");
+  const submitted = await call(buyer, { ...submit, payment });
+  assert.equal(submitted.data.status, "Submitted");
+  assert.equal(submitted.data.payload, undefined);
+  assert.equal(submitted.data.payment, payment);
+  assert.deepEqual(
+    await call(buyer, { ...submit, payment: payload }),
+    submitted,
+  );
+  assert.equal((await call(owner, { action: "deliver", payload })).code, 409);
+  await call(owner, "verify");
+  await call(owner, { action: "deliver", payload });
+  const delivered = await call(buyer, "read");
+  assert.equal(delivered.data.payment, payment);
+  assert.equal(delivered.data.payload, payload);
+  assert.equal(delivered.data.status, "Delivered");
+  assert.equal(
+    (await call(owner, { action: "deliver", payload: payment })).code,
+    409,
+  );
+});

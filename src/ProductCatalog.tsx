@@ -66,7 +66,7 @@ const steps = [
   [
     Tag,
     "Set your price",
-    "Name the product and price it in USDT. Buyers pay in ppUSDT shares.",
+    "Set a USDT price. Choose payment options when you issue a checkout.",
   ],
   [
     Link2,

@@ -1,3 +1,5 @@
+import { Options, Methods, StandardPayment } from "./Checkout";
+import { type PublicWallet, publicWallet, verifyPublic } from "./publicPayment";
 import { loadBeforeUnlock } from "./loadBeforeUnlock";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
@@ -120,6 +122,10 @@ export default function Live({
     }
   }, [payment]);
   const link = state?.latest ?? initialLink;
+  const [standard, choose] = useState(true);
+  const [publicAccount, connectPublic] = useState<PublicWallet>();
+  const connected = useRef<EIP1193Provider | null>(null);
+  const direct = !!link?.payTo && standard;
   const request = link?.request;
   const readVersion = useRef(0);
   useEffect(() => {
@@ -304,6 +310,86 @@ export default function Live({
         : current,
     );
   }, [request?.paymentId]);
+  const preferences = {
+    settle: invoice?.settle ?? book?.settle ?? "ppUSDT",
+    acceptPublic: invoice?.acceptPublic ?? book?.acceptPublic ?? false,
+  };
+  async function convert(batch: Sale[]) {
+    if (!account || !snapshot || !batch.length || readFailed)
+      throw Error("Sync the merchant wallet before converting receipts.");
+    const first = parseLink(batch[0].fragment);
+    const deposit = first.settle === "ppUSDT";
+    const ids = batch.map((s) => s.paymentId);
+    if (new Set(ids).size !== ids.length || (!deposit && batch.length !== 1))
+      throw Error("Review the settlement list.");
+    let total = 0n;
+    let commitment: string | undefined;
+    for (const sale of batch) {
+      const invoice = parseLink(sale.fragment);
+      const current = await service(invoice, "read", { sale });
+      if (
+        !invoice.price ||
+        invoice.settle !== first.settle ||
+        !["Verified", "Delivered"].includes(current.status) ||
+        Boolean(current.publicHash) !== deposit
+      )
+        throw Error("Receipt has changed. Reopen Treasury.");
+      if (current.publicHash) {
+        await verifyPublic(invoice, current.publicHash, account.ownerAddress);
+        total += parseUnits(invoice.price, 18);
+      } else {
+        const note = matchNote(snapshot, invoice.request, account.ownerAddress);
+        if (note?.status !== "ACTIVE")
+          throw Error(
+            "Sync the original private receipt. Only an active note can be redeemed.",
+          );
+        commitment = note.commitment;
+        total += BigInt(note.value);
+      }
+    }
+    const prepared = await account.prepare(
+      deposit ? "Earn" : "Redeem",
+      "ppUSDT",
+      formatUnits(total, 18),
+      account.ownerAddress,
+      undefined,
+      commitment,
+    );
+    const deadline = Date.now() + 120000;
+    review({
+      action: "Treasury",
+      summary:
+        "Convert " +
+        batch.length +
+        " verified receipt(s) in your own wallet. " +
+        prepared.summary,
+      send: async () => {
+        if (Date.now() >= deadline) throw Error("Quote expired. Review again.");
+        await save((b) => {
+          if (ids.some((id) => b.conversions?.[id]))
+            throw Error(
+              "A conversion is already recorded. Check your wallet history.",
+            );
+          return {
+            ...b,
+            conversions: {
+              ...b.conversions,
+              ...Object.fromEntries(ids.map((id) => [id, "Review required"])),
+            },
+          };
+        });
+        const hash = await prepared.send();
+        await save((b) => ({
+          ...b,
+          conversions: {
+            ...b.conversions,
+            ...Object.fromEntries(ids.map((id) => [id, hash])),
+          },
+        }));
+        return hash;
+      },
+    });
+  }
   async function save(fn: (b: Book) => Book) {
     if (!account) throw Error("Reconnect your wallet.");
     updateBook(await changeBook(account, fn));
@@ -414,7 +500,7 @@ export default function Live({
   }
   useEffect(() => () => login.current?.destroy(), []);
   useEffect(() => {
-    if (!account || busy) return;
+    if ((!account && !publicAccount) || busy) return;
     const lock = () => {
       if (!document.hidden) return;
       timer = setTimeout(leave, 5 * 60 * 1000);
@@ -430,7 +516,7 @@ export default function Live({
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [account, busy]);
+  }, [account, publicAccount, busy]);
   async function task(label: string, fn: () => Promise<void>) {
     if (busy || submitting.current) return;
     submitting.current = true;
@@ -498,7 +584,13 @@ export default function Live({
       );
     if (!window.isSecureContext)
       throw Error("A secure HTTPS origin or localhost is required.");
+    if (direct) {
+      connectPublic(await publicWallet(provider));
+      connected.current = provider;
+      return;
+    }
     const a = await unlock(provider);
+    connected.current = provider;
     set(a);
     await refresh(a);
   }
@@ -551,7 +643,10 @@ export default function Live({
         title: invoice?.offer.title || title,
         token: tokens[token],
         amount,
-        invoice,
+        invoice:
+          invoice && !invoice.renewCode
+            ? { ...invoice, ...preferences }
+            : invoice,
         quote: invoice ? quote : undefined,
       });
       if (key && !invoice?.renewCode)
@@ -652,6 +747,7 @@ export default function Live({
       if (
         !link ||
         !payable ||
+        direct ||
         plan.paymentId !== link.request.paymentId ||
         Date.now() >= link.deadline ||
         location.hash !== "#pay/" + link.fragment
@@ -740,7 +836,8 @@ export default function Live({
   const walletPage =
     !pricedInvoice &&
     (walletItems.some(([key]) => walletMode === key) || mode === "Pay");
-  const showBalances = expanded || (walletPage && !earning);
+  const focusedPay = !!link?.payTo && mode === "Pay";
+  const showBalances = expanded || (walletPage && !earning && !focusedPay);
   const exitButton =
     pilot && !account && !payment ? (
       <button
@@ -755,7 +852,11 @@ export default function Live({
     ) : (
       <button disabled={!!busy} onClick={leave}>
         <ArrowLeft />
-        {account ? "Lock & exit" : pilot ? "Back to wallet" : "Back to demo"}
+        {account || publicAccount
+          ? "Lock & exit"
+          : pilot
+            ? "Back to wallet"
+            : "Back to demo"}
       </button>
     );
   const messages = (
@@ -792,7 +893,9 @@ export default function Live({
         )}
         <h2>
           {request
-            ? "Pay " + amount + " " + token
+            ? direct
+              ? "Connect to pay"
+              : "Pay " + amount + " " + token
             : sent
               ? "Check your email"
               : invoice
@@ -806,6 +909,8 @@ export default function Live({
             </>
           ) : import.meta.env.VITE_PRIVY_APP_ID ? (
             "Use your email or connect a browser wallet."
+          ) : direct ? (
+            "Use a BNB Smart Chain wallet."
           ) : (
             "Connect a wallet to access your private account."
           )}
@@ -920,10 +1025,16 @@ export default function Live({
           <ChevronDown />
         </summary>
         <p>
-          Mintshade derives local encryption keys from your signature. First use
-          needs two matching signatures. Use a fresh, unrotated wallet with
-          repeatable signatures. Signing costs no gas. Keep a backup and verify
-          every prompt.
+          {direct ? (
+            "Standard checkout reads your wallet address and simulates the transfer. You confirm in your wallet. No private registration is required."
+          ) : (
+            <>
+              Mintshade derives local encryption keys from your signature. First
+              use needs two matching signatures. Use a fresh, unrotated wallet
+              with repeatable signatures. Signing costs no gas. Keep a backup
+              and verify every prompt.
+            </>
+          )}
         </p>
         {import.meta.env.VITE_PRIVY_APP_ID && (
           <p>
@@ -982,8 +1093,48 @@ export default function Live({
           </p>
         </section>
       )}
-      {!account ? (
-        payment && !payable ? null : (
+      {link?.payTo && payable && (
+        <section className="panel stack pay-choice">
+          <h2>Pay with</h2>
+          <Options
+            standard={standard}
+            disabled={!!busy}
+            choose={(v) => {
+              go("Pay");
+              choose(v);
+            }}
+          />
+          <small>
+            {direct
+              ? "Send USDT directly. Both addresses and the amount are public. BNB gas applies."
+              : "Spend screened ppUSDT through a relay. Your source wallet and amount are shielded on-chain. Relay fees apply."}
+          </small>
+        </section>
+      )}
+      {direct || !account ? (
+        payment && !payable ? null : direct && publicAccount && link ? (
+          <StandardPayment
+            key={link.currentFragment}
+            link={link}
+            wallet={publicAccount}
+            busy={!!busy}
+            task={task}
+            update={(value) => {
+              readVersion.current++;
+              orderState(value);
+            }}
+          />
+        ) : connected.current ? (
+          <button
+            className="primary"
+            disabled={!!busy}
+            onClick={() =>
+              task("Connecting wallet", () => connect(connected.current!))
+            }
+          >
+            {direct ? "Use connected wallet" : "Unlock private balance"}
+          </button>
+        ) : (
           signin
         )
       ) : (
@@ -1137,7 +1288,34 @@ export default function Live({
                       </li>
                     </ol>
                   )}
-                  {(walletPage || payment) && (
+                  {focusedPay && account && (
+                    <div className="stack">
+                      <Line
+                        label={reg ? "Registered · Private USDT" : "Private USDT"}
+                        value={
+                          masked ? "••••" : formatUnits(shares, 18) + " ppUSDT"
+                        }
+                      />
+                      <div className="buttons">
+                        <button
+                          disabled={!!busy}
+                          onClick={() =>
+                            task("Syncing notes", () => refresh(account, true))
+                          }
+                        >
+                          <RefreshCw />
+                          Sync notes
+                        </button>
+                        {registerButton}
+                        {reg && (
+                          <button disabled={!!busy} onClick={() => go("Earn")}>
+                            Add USDT
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {!focusedPay && (walletPage || payment) && (
                     <WalletActions
                       mode={walletMode}
                       busy={!!busy}
@@ -1185,6 +1363,9 @@ export default function Live({
                         save={save}
                         sales={sales}
                         states={states}
+                        convert={(batch) =>
+                          task("Checking receipts", () => convert(batch))
+                        }
                         busy={!!busy}
                         page={mode}
                         go={go}
@@ -1454,10 +1635,22 @@ export default function Live({
                               Discard draft
                             </button>
                           </div>
+                          {pricedInvoice.renewCode ? (
+                            <small>
+                              Payment options are fixed for this invoice.
+                            </small>
+                          ) : (
+                            <Methods
+                              value={preferences}
+                              disabled={!!busy}
+                              onChange={(v) =>
+                                draft({ ...pricedInvoice, ...v })
+                              }
+                            />
+                          )}
                           <p>
-                            The buyer pays with yield-bearing ppUSDT shares. The
-                            router quotes their current redemption value. Prices
-                            change and gas costs extra.
+                            Private USDT uses yield-bearing ppUSDT shares. Get
+                            the current share quote before issuing.
                           </p>
                           {quote && (
                             <>
@@ -1552,7 +1745,13 @@ export default function Live({
                           />
                         </Field>
                       )}
-                      {!pricedInvoice && (
+                      {focusedPay && (
+                        <Line
+                          label="Private payment"
+                          value={amount + " ppUSDT"}
+                        />
+                      )}
+                      {!pricedInvoice && !focusedPay && (
                         <Field name={"Amount · " + token}>
                           <input
                             value={amount}
@@ -1739,7 +1938,13 @@ export default function Live({
           {exitButton}
         </div>
         <div className="checkout-heading">
-          <h1>{payment ? "Private checkout" : "Private invoice"}</h1>
+          <h1>
+            {payment
+              ? link?.payTo
+                ? "Checkout"
+                : "Private checkout"
+              : "Private invoice"}
+          </h1>
           <Network />
         </div>
         {content}

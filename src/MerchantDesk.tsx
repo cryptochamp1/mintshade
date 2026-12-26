@@ -1,3 +1,4 @@
+import { Methods } from "./Checkout";
 import { useEffect, useState } from "react";
 import { parseUnits } from "viem";
 import {
@@ -62,6 +63,7 @@ export type Props = {
   go: (name: string) => void;
   openOrder: (code: string) => void;
   compose: (x: Composition) => void;
+  convert: (batch: Sale[]) => void;
   prepare: (p: Payout) => void;
   repeat: (sale: Sale) => void;
   refund?: Sale;
@@ -1042,10 +1044,14 @@ function Payouts({
     </>
   );
 }
-function Reports({ rows, book, hide, go }: Props & { rows: Row[] }) {
+function Reports({ rows, book, hide, go, states }: Props & { rows: Row[] }) {
   const [month, filter] = useState("");
   const include = (time: number) =>
     !month || localDay(new Date(time)).startsWith(month);
+  const assetOf = (r: Row) =>
+    states[r.sale.code]?.publicHash ? "USDT" : r.link.token;
+  const valueOf = (r: Row) =>
+    states[r.sale.code]?.publicHash ? r.link.price! : r.link.amount;
   const captured = rows.filter((x) => x.verified && include(x.time));
   const payouts = book.payouts.filter((p) => include(p.time));
   const sales = rows.filter((r) => include(r.time));
@@ -1053,8 +1059,8 @@ function Reports({ rows, book, hide, go }: Props & { rows: Row[] }) {
     ...sales.map((r) => ({
       kind: "Order",
       ref: r.sale.code,
-      token: r.link.token,
-      value: r.link.amount,
+      token: assetOf(r),
+      value: valueOf(r),
       status: r.status,
       time: r.time,
       usdt: r.link.price || "",
@@ -1119,10 +1125,10 @@ function Reports({ rows, book, hide, go }: Props & { rows: Row[] }) {
             " USDT",
         )}
       />
-      {(["ppUSDT", "BNB"] as const).map((token) => {
+      {(["USDT", "ppUSDT", "BNB"] as const).map((token) => {
         const incoming = captured
-          .filter((r) => r.link.token === token)
-          .reduce((n, r) => n + BigInt(r.link.request.amount), 0n);
+          .filter((r) => assetOf(r) === token)
+          .reduce((n, r) => n + parseUnits(valueOf(r), 18), 0n);
         const outgoing = (kind: string) =>
           payouts
             .filter(
@@ -1244,7 +1250,35 @@ export function Rate({ balance, hide }: { balance: bigint; hide: boolean }) {
     </div>
   );
 }
-function Treasury({ book, save, go, balance, hide }: Props) {
+function Treasury({
+  book,
+  save,
+  go,
+  balance,
+  hide,
+  states,
+  sales,
+  convert,
+  busy,
+}: Props) {
+  const pending = sales.filter((s) => {
+    const state = states[s.code];
+    if (
+      !state ||
+      !["Delivered", "Verified"].includes(state.status) ||
+      book.conversions?.[s.paymentId]
+    )
+      return false;
+    const link = parseLink(s.fragment);
+    return (
+      !!link.price && (state.publicHash ? "USDT" : "ppUSDT") !== link.settle
+    );
+  });
+  const deposits = pending.filter((s) => states[s.code].publicHash);
+  const usdt = deposits.reduce(
+    (total, s) => total + parseUnits(parseLink(s.fragment).price!, 18),
+    0n,
+  );
   const [reserve, set] = useState(book.reserve);
   const { run, alert, loading } = useAction();
   const outgoing = book.payouts
@@ -1257,6 +1291,72 @@ function Treasury({ book, save, go, balance, hide }: Props) {
   const available = balance - outgoing - parseUnits(book.reserve, 18);
   return (
     <>
+      <div className="stack biz-card">
+        <h3>Invoice defaults</h3>
+        <Methods
+          disabled={busy || loading}
+          value={{ acceptPublic: book.acceptPublic, settle: book.settle }}
+          onChange={(v) => run(() => save((b) => ({ ...b, ...v })))}
+        />
+        <small>
+          Saved on this device for new invoices. Existing links keep their
+          terms.
+        </small>
+      </div>
+      <div className="stack biz-card">
+        <h3>Convert receipts</h3>
+        <p>
+          Payment and conversion are separate. Review each conversion in your
+          wallet. Use one device and check history after restoring a backup.
+        </p>
+        {!pending.length && (
+          <small>No verified receipts waiting for conversion.</small>
+        )}
+        {deposits.length > 0 && (
+          <>
+            <Line
+              label={deposits.length + " standard receipt(s)"}
+              value={mask(hide, unitsText(usdt) + " USDT")}
+            />
+            <small>
+              Batch into at least 10 private shares. Smaller receipts can
+              accumulate here. Deposits are public and subject to screening.
+            </small>
+            <button disabled={busy} onClick={() => convert(deposits)}>
+              Review private deposit
+            </button>
+          </>
+        )}
+        {pending
+          .filter((s) => !states[s.code].publicHash)
+          .map((s) => (
+            <button key={s.code} disabled={busy} onClick={() => convert([s])}>
+              Review redemption · {s.code.slice(0, 8).toUpperCase()} ·{" "}
+              {mask(hide, parseLink(s.fragment).amount + " ppUSDT")}
+            </button>
+          ))}
+        {sales.map((s) => {
+          const ref = book.conversions?.[s.paymentId];
+          return (
+            ref && (
+              <small key={s.code}>
+                {s.code.slice(0, 8).toUpperCase()} ·{" "}
+                {ref === "Review required" ? (
+                  "Conversion interrupted. Verify wallet history before using Earn manually."
+                ) : (
+                  <a
+                    href={"https://bscscan.com/tx/" + ref}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Conversion receipt
+                  </a>
+                )}
+              </small>
+            )
+          );
+        })}
+      </div>
       <Rate balance={balance} hide={hide} />
       <div className="stack biz-card">
         <h3>Liquidity plan</h3>

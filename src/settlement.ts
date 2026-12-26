@@ -1,3 +1,5 @@
+import { verifyPublic } from "./publicPayment";
+import { isAddress, zeroAddress } from "viem";
 import { bscTransport } from "./bscRpc.mjs";
 import { receiptsPrefix, merchantKey } from "./walletStorage.ts";
 import {
@@ -32,7 +34,13 @@ import {
   type quoteInvoice,
 } from "./pool";
 
-export type Invoice = { store: string; offer: Offer; renewCode?: string };
+export type Invoice = {
+  store: string;
+  offer: Offer;
+  renewCode?: string;
+  settle?: "USDT" | "ppUSDT";
+  acceptPublic?: boolean;
+};
 export type Quote = Awaited<ReturnType<typeof quoteInvoice>>;
 export type Snapshot = Awaited<ReturnType<Account["session"]["exportAccount"]>>;
 type Request = ReturnType<typeof decodeRequest>;
@@ -50,6 +58,7 @@ export type Sale = {
   superseded?: string[];
 };
 export type Status = {
+  publicHash?: Hex;
   status:
     "Open" | "Reserved" | "Submitted" | "Verified" | "Delivered" | "Expired";
   digest: string;
@@ -358,7 +367,13 @@ async function signInvoice(
 }
 async function verifyInvoice(link: Checkout) {
   if (!link.signer && !link.signature) return;
-  if (!link.signer || !link.signature)
+  if (
+    !link.signer ||
+    !link.signature ||
+    !link.fragment.endsWith(
+      "&" + new URLSearchParams({ signature: link.signature }),
+    )
+  )
     throw Error("Invoice signature missing.");
   const publicKey = await crypto.subtle.importKey(
     "raw",
@@ -385,6 +400,20 @@ export function parseLink(fragment: string) {
     throw Error("Invalid link. Request a fresh invoice.");
   const request = decodeRequest(fragment.slice(0, split), true);
   const p = new URLSearchParams(fragment.slice(split + 1));
+  const payTo = p.get("payTo");
+  const settle = p.get("settle") ?? "ppUSDT";
+  if (
+    new Set(p.keys()).size !== Array.from(p.keys()).length ||
+    !["USDT", "ppUSDT"].includes(settle) ||
+    ((p.has("settle") || payTo !== null) &&
+      (!p.get("signature") ||
+        !p.get("merchant") ||
+        request.tokenId !== share ||
+        !/^\d{1,50}\.\d{2}$/.test(p.get("usdt") ?? "") ||
+        Number(p.get("usdt")) <= 0)) ||
+    (payTo !== null && (!isAddress(payTo) || payTo === zeroAddress))
+  )
+    throw Error("Invalid invoice payment options.");
   const code = p.get("id") || "",
     key = p.get("k") || "";
   if (!/^[a-f0-9]{32}$/.test(code) || !/^[a-f0-9]{64}$/.test(key))
@@ -393,6 +422,8 @@ export function parseLink(fragment: string) {
     fragment,
     request,
     currentFragment: fragment,
+    payTo,
+    settle: settle as "USDT" | "ppUSDT",
     signer: p.get("merchant"),
     signature: p.get("signature"),
     due: p.get("due"),
@@ -504,6 +535,9 @@ async function issueOnce(a: Account, input: OrderInput) {
     p.set("store", invoice.store);
     p.set("usdt", invoice.offer.price.toFixed(2));
     p.set("block", quote.block);
+    p.set("settle", oldLink?.settle ?? invoice.settle ?? "ppUSDT");
+    if (oldLink ? oldLink.payTo : invoice.acceptPublic)
+      p.set("payTo", a.ownerAddress);
     const due = oldLink ? oldLink.due : invoice.offer.due;
     if (due) p.set("due", due);
     if (invoice.offer.file || previous?.attachment) p.set("file", "1");
@@ -543,6 +577,8 @@ function assertSameTerms(old: Checkout, next: Checkout) {
     old.code !== next.code ||
     old.key !== next.key ||
     old.price !== next.price ||
+    old.settle !== next.settle ||
+    old.payTo !== next.payTo ||
     old.title !== next.title ||
     old.store !== next.store ||
     old.file !== next.file ||
@@ -555,6 +591,7 @@ function assertSameTerms(old: Checkout, next: Checkout) {
     );
 }
 type Attempt = {
+  publicPayment?: boolean;
   attempt: string;
   hash?: string;
   paymentId: string;
@@ -619,7 +656,13 @@ type Action =
 export async function service(
   link: Checkout,
   action: Action,
-  opts: { sale?: Sale; attempt?: string; payload?: string } = {},
+  opts: {
+    publicPayment?: boolean;
+    publicHash?: string;
+    sale?: Sale;
+    attempt?: string;
+    payload?: string;
+  } = {},
 ): Promise<Status> {
   if (!hosted) throw Error("Open this link in a secure web browser.");
   const fragment = link.currentFragment;
@@ -641,6 +684,9 @@ export async function service(
     action: renewal ? "renew" : action,
     attempt: opts.attempt,
     payload: opts.payload,
+    payment: opts.publicHash
+      ? await seal(link.key, "payment:" + digest, opts.publicHash)
+      : undefined,
     ifDigest: renewal ? await sha(renewal) : digest,
     ...(action === "create"
       ? { digest, buyerHash: await sha(buyer), expiresAt: link.deadline }
@@ -681,7 +727,7 @@ export async function service(
     throw Error("Private order service unavailable.");
   const data = await response.json();
   if (!response.ok) throw Error(data.error || "Order status unavailable.");
-  const { quote, rootDigest, ...state } = data;
+  const { quote, rootDigest, payment, publicHash: _ignored, ...state } = data;
   let active = parseLink(fragment);
   if (state.digest !== digest) {
     if (sale || action !== "read" || !quote || rootDigest !== digest)
@@ -701,6 +747,17 @@ export async function service(
   if (state.expiresAt !== active.deadline)
     throw Error("Invoice deadline mismatch.");
   state.fingerprint = await verifyInvoice(active);
+  if (payment) {
+    if (!active.payTo)
+      throw Error("Standard payments disabled for this invoice.");
+    state.publicHash = await open<string>(
+      link.key,
+      "payment:" + state.digest,
+      payment,
+    );
+    if (!/^0x[0-9a-f]{64}$/i.test(state.publicHash))
+      throw Error("Invalid payment reference.");
+  }
   if (pinned) {
     state.knownSeller = pinned === state.fingerprint;
     state.identityChanged = !state.knownSeller;
@@ -709,6 +766,7 @@ export async function service(
   if (action === "reserve" && state.status === "Reserved" && opts.attempt)
     await saveAttempt(link, {
       attempt: opts.attempt,
+      publicPayment: opts.publicPayment,
       paymentId: link.request.paymentId,
       at: Date.now(),
     });
@@ -802,9 +860,11 @@ export async function reconcileOrder(
   sale: Sale,
   snapshot: Snapshot,
   manual = false,
+  onRead?: (state: Status) => void,
 ) {
   const link = parseLink(sale.fragment);
   let state = await service(link, "read", { sale });
+  onRead?.(state);
   if (state.status === "Delivered") return state;
   if (
     snapshot.paymentRequests?.some(
@@ -816,13 +876,17 @@ export async function reconcileOrder(
     throw Error(
       "A superseded quote received a payment. Review before delivering or requesting another transfer.",
     );
-  const note = matchNote(snapshot, link.request, a.ownerAddress);
-  if (!note) return state;
-  if (state.status === "Expired")
-    throw Error(
-      "A payment was detected on a closed invoice. Check the buyer and any replacement order before delivering outside the app.",
-    );
-  await verifyChain(note, link.request);
+  if (state.publicHash) {
+    await verifyPublic(link, state.publicHash, a.ownerAddress);
+  } else {
+    const note = matchNote(snapshot, link.request, a.ownerAddress);
+    if (!note) return state;
+    if (state.status === "Expired")
+      throw Error(
+        "A payment was detected on a closed invoice. Check the buyer and any replacement order before delivering outside the app.",
+      );
+    await verifyChain(note, link.request);
+  }
   if (state.status !== "Verified")
     state = await service(link, "verify", { sale });
   const offer = sale.invoice?.offer;
