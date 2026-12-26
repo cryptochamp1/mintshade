@@ -1,8 +1,13 @@
+import { toFunctionSelector } from "viem";
+import { keystore } from "../src/bscHistory.ts";
+import { vault } from "../src/checkChain.mjs";
 import { checkEarn } from "./earn-ui.mjs";
 import { defaultRpc, backupRpc } from "../src/bscRpc.mjs";
 import { chromium } from "playwright";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import assert from "node:assert/strict";
+const treeCheck = process.env.CHECK_INDEX === "1";
+const estimateCheck = process.env.CHECK_GAS === "1";
 const networkCheck = process.env.CHECK_BNB_LOGIN === "1";
 const checkBackup = networkCheck && process.env.CHECK_BNB_BACKUP === "1";
 let primaryCalls = 0,
@@ -41,6 +46,36 @@ try {
     window.ethereum = { request: window.stub };
   });
   const responses = [];
+  const verified = new Set(),
+    tails = new Set();
+  p.on("response", async (r) => {
+    if (
+      !treeCheck ||
+      r.request().method() !== "POST" ||
+      ![defaultRpc, backupRpc].includes(new URL(r.url()).origin)
+    )
+      return;
+    const { method, params } = r.request().postDataJSON(),
+      filter = params?.[0];
+    if (
+      method === "eth_call" &&
+      filter?.data?.startsWith(toFunctionSelector("isKnownRoot(uint256)"))
+    ) {
+      const reply = await r.json().catch(() => null);
+      if (reply?.result && BigInt(reply.result) === 1n)
+        verified.add(filter.to.toLowerCase());
+    }
+    if (
+      method === "eth_getLogs" &&
+      filter?.fromBlock &&
+      filter?.toBlock &&
+      BigInt(filter.fromBlock) > 119401440n &&
+      BigInt(filter.toBlock) - BigInt(filter.fromBlock) < 500n
+    ) {
+      const reply = await r.json().catch(() => null);
+      if (Array.isArray(reply?.result)) tails.add(filter.address.toLowerCase());
+    }
+  });
   const origin = new URL(process.env.BASE_URL || "http://localhost:3000")
     .origin;
   p.on("response", (r) => {
@@ -77,6 +112,9 @@ try {
         [
           "eth_chainId",
           "eth_getCode",
+          "eth_getBalance",
+          "eth_estimateGas",
+          "eth_gasPrice",
           "eth_getLogs",
           "eth_call",
           "eth_blockNumber",
@@ -150,6 +188,42 @@ try {
       "No successful browser RPC reads",
     );
     console.log("PASS browser keystore check and unsynced balance", responses);
+    if (treeCheck) {
+      for (
+        let i = 0;
+        i < 75 &&
+        ![vault, keystore].every(
+          (a) => verified.has(a.toLowerCase()) && tails.has(a.toLowerCase()),
+        );
+        i++
+      )
+        await new Promise((r) => setTimeout(r, 200));
+      for (const address of [vault, keystore]) {
+        assert(
+          verified.has(address.toLowerCase()),
+          "missing verified root " + address,
+        );
+        assert(
+          tails.has(address.toLowerCase()),
+          "missing bounded log tail " + address,
+        );
+      }
+      console.log(
+        "PASS indexed pool and keystore, roots recognized by both contracts and bounded SDK tail reads",
+      );
+    }
+    if (estimateCheck) {
+      await p.getByText("0 USDT", { exact: true }).first().waitFor();
+      await click("Register wallet");
+      await p
+        .locator("dialog")
+        .getByText(/Estimated gas.*[0-9]+\.[0-9]+ BNB/)
+        .waitFor({ timeout: 30000 });
+      await click("Close");
+      console.log(
+        "PASS public balances and numeric registration estimate, closed before confirmation",
+      );
+    }
     if (checkBackup) assert(primaryCalls > 0 && backupCalls > 0);
     await checkEarn(p, signer.address, { touch, sync });
     assert.deepEqual(blocked, []);

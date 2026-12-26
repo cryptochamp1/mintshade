@@ -49,7 +49,7 @@ export async function quoteInvoice(price){
 export async function unlock(){
   const call=(name,...args)=>window.apiSession(name,args);
   const session=new Proxy({},{get:(_,name)=>(...args)=>call(name,...args)});
-  return {...await call("info"),session,check:async()=>{},
+  return {...await call("info"),session,check:async()=>{},publicFunds:async()=>({bnb:1000000000000000n,usdt:39000000000000000000n,blockNumber:123n}),registrationCost:async()=>({count:2,cost:1000000n,balance:99999999999n}),
     prepare:async(mode,token,amount,destination,request,commitment)=>{
       if((mode==="Earn" && amount==="39") || (mode==="Redeem" && amount==="${quote.shares}" && commitment)){
          if(destination.toLowerCase()!=="${merchant.ownerAddress.toLowerCase()}")throw Error("Unexpected conversion recipient");

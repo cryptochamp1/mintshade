@@ -62,6 +62,7 @@ import {
   priceAtBlock,
   shareMetricsAtBlock,
   validateYieldDeposit,
+  sizeDeposit,
   verifyYieldReceipt,
 } from "./sharePricing.ts";
 import { relayer, relayGuard, relaySwapsAddress } from "./relay.ts";
@@ -321,7 +322,9 @@ export async function unlock(provider: EIP1193Provider) {
       if (!(session instanceof EvmPoolSession) || !session.yield)
         throw Error("Yield deployment unavailable.");
       const service = session.yield.deposit;
-      const budget = await service.sizeSharesForBudget(value);
+      const budget = await sizeDeposit(value, (amount) =>
+        service.sizeSharesForBudget(amount),
+      );
       if (budget.shares < parseUnits("10", 18))
         throw Error("Budget must cover at least 10 ppUSDT shares.");
       const plan = await service.prepareYieldDeposit({
@@ -656,6 +659,54 @@ export async function unlock(provider: EIP1193Provider) {
   }
   return {
     ownerAddress,
+    async publicFunds() {
+      await check();
+      const blockNumber = await publicClient.getBlockNumber({ cacheTime: 0 });
+      const [bnb, stable] = await Promise.all([
+        publicClient.getBalance({ address: ownerAddress, blockNumber }),
+        publicClient.readContract({
+          address: usdt,
+          abi: erc20Abi,
+          functionName: "balanceOf",
+          args: [ownerAddress],
+          blockNumber,
+        }),
+      ]);
+      return { bnb, usdt: stable, blockNumber };
+    },
+    async registrationCost() {
+      await check();
+      const plan = await session.prepareRegisterKeystore();
+      if (plan.alreadyRegistered)
+        throw Error("Already registered. Sync your wallet.");
+      const calls = [plan.keystoreCalldata, plan.viewingKeyCalldata].filter(
+        (tx) => tx !== null,
+      );
+      if (
+        !calls.length ||
+        calls.some(
+          (tx) =>
+            tx.to.toLowerCase() !== keystore.toLowerCase() ||
+            BigInt(tx.value) !== 0n,
+        )
+      )
+        throw Error("Unexpected registration plan.");
+      const [gasPrice, balance, ...units] = await Promise.all([
+        publicClient.getGasPrice(),
+        publicClient.getBalance({ address: ownerAddress }),
+        ...calls.map((tx) =>
+          publicClient.estimateGas({
+            account: ownerAddress,
+            to: keystore,
+            data: tx.data,
+            value: 0n,
+          }),
+        ),
+      ]);
+      const cost = units.reduce((sum, n) => sum + n, 0n) * gasPrice;
+      if (cost <= 0n) throw Error("Gas quote unavailable.");
+      return { count: calls.length, cost, balance };
+    },
     get session() {
       return session;
     },

@@ -206,6 +206,19 @@ test("Live balances stay in shielded units and invoice revenue counts only verif
   assert.equal(answer.heading, "Shielded balances");
   assert.equal(answer.page, "Treasury");
   assert(!answer.body.includes("0 USDT"));
+  const withWallet = {
+    ...context,
+    publicWallet: { bnb: "0.001", usdt: "8.45" },
+  };
+  assert.match(
+    advise("Wallet balances", withWallet).body,
+    /8.45 USDT and 0.001 BNB/,
+  );
+  assert(
+    !advise("Wallet balances", { ...withWallet, hide: true }).body.includes(
+      "8.45",
+    ),
+  );
   const revenue = advise("Revenue in the last 30 days", context, false, now);
   assert.equal(revenue.heading, "6.00 USDT");
   assert.match(revenue.body, /Updated in the last 30 days/);

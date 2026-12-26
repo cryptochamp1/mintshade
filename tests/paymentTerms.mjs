@@ -505,3 +505,47 @@ test("Earn previews use fixed-point values and reject invalid inputs and missing
   ])
     assert.equal(enteredAmount(value), 0n);
 });
+
+test("a small router rate drift re-sizes once below the original USDT cap", async () => {
+  const { sizeDeposit } = await import("../src/sharePricing.ts");
+  const { InvalidYieldAmount } = await import("@0xbow/privacy-pools-v2-sdk");
+  const full = 10200000000000000000n;
+  const spendable = 10199989800000000000n;
+  const drift = new InvalidYieldAmount("changed", {
+    side: "spent",
+    code: "invalidYieldAmount",
+    values: { quote: 10199989803977529140n, budget: spendable },
+  });
+  const budgets = [];
+  const result = await sizeDeposit(full, async (amount) => {
+    budgets.push(amount);
+    if (amount === full) throw drift;
+    return { shares: 10n ** 19n, underlyingNeeded: amount };
+  });
+  assert.equal(budgets.length, 2);
+  assert(
+    result.underlyingNeeded < spendable &&
+      result.underlyingNeeded > 10199970000000000000n,
+  );
+  let attempts = 0;
+  await assert.rejects(
+    sizeDeposit(full, async () => {
+      attempts++;
+      throw drift;
+    }),
+  );
+  assert.equal(attempts, 2);
+  await assert.rejects(
+    sizeDeposit(full, async () => ({
+      shares: 1n,
+      underlyingNeeded: full + 1n,
+    })),
+    /exceeds/,
+  );
+  await assert.rejects(
+    sizeDeposit(full, async () => {
+      throw Error("network");
+    }),
+    /network/,
+  );
+});

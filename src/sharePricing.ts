@@ -1,5 +1,6 @@
 import { bscTransport } from "./bscRpc.mjs";
 import {
+  hasErrorAmounts,
   PP_ROUTER_ABI,
   PP_ROUTER_DEPOSIT_ABI,
   PP_YIELD_TOKEN_ABI,
@@ -198,4 +199,43 @@ export function verifyYieldReceipt(
     throw Error(
       "Receipt did not confirm the expected ppUSDT deposit. Inspect your wallet history and sync before retrying.",
     );
+}
+
+// The SDK previews capacity and quotes the router on separate reads. If the
+// rate moves by a few wei, re-size slightly below the cap once. Never increase
+// the user's approval or retry an approval, deposit or signature.
+export async function sizeDeposit(
+  budget: bigint,
+  size: (
+    amount: bigint,
+  ) => Promise<{ shares: bigint; underlyingNeeded: bigint }>,
+) {
+  let result;
+  try {
+    result = await size(budget);
+  } catch (error) {
+    if (!hasErrorAmounts(error)) throw error;
+    const { code, side, values } = error.amounts;
+    const { quote, budget: spendable } = values;
+    if (
+      code !== "invalidYieldAmount" ||
+      side !== "spent" ||
+      typeof quote !== "bigint" ||
+      typeof spendable !== "bigint" ||
+      spendable <= 0n ||
+      spendable > budget ||
+      quote <= spendable ||
+      (quote - spendable) * 1000000n > budget
+    )
+      throw error;
+    const margin = (budget + 999999n) / 1000000n;
+    result = await size(spendable - margin);
+  }
+  if (
+    result.shares <= 0n ||
+    result.underlyingNeeded <= 0n ||
+    result.underlyingNeeded > budget
+  )
+    throw Error("Deposit quote exceeds your budget. Refresh the rate.");
+  return result;
 }

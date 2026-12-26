@@ -1,3 +1,4 @@
+import { display } from "./earnPosition.ts";
 import { Options, Methods, StandardPayment } from "./Checkout";
 import { type PublicWallet, publicWallet, verifyPublic } from "./publicPayment";
 import { loadBeforeUnlock } from "./loadBeforeUnlock";
@@ -176,6 +177,10 @@ export default function Live({
   const [account, set] = useState<Account>(),
     [snapshot, store] = useState<Snapshot>(),
     [reg, registered] = useState<boolean>();
+  const [publicBalance, showPublic] = useState<Awaited<
+    ReturnType<Account["publicFunds"]>
+  > | null>();
+  const [balanceRevision, reloadPublic] = useState(0);
   const [busy, status] = useState(""),
     [error, fail] = useState(""),
     [hash, tx] = useState(""),
@@ -194,6 +199,7 @@ export default function Live({
   const [plan, review] = useState<{
       action: string;
       yieldDeadline?: number;
+      insufficientGas?: boolean;
       paymentId?: string;
       relayDeadline?: number;
       summary: string;
@@ -799,6 +805,36 @@ export default function Live({
       )
       .reduce((sum, n) => sum + BigInt(n.value), 0n);
   const shares = balanceOf(share);
+  const walletView =
+    !payment &&
+    (mode === "Copilot" ||
+      mode === "Business" ||
+      mode === "Treasury" ||
+      mode === "Reports" ||
+      mode === "Redeem" ||
+      walletItems.some(([key]) => key === mode));
+  useEffect(() => {
+    if (!walletView || !account?.publicFunds) return;
+    let active = true;
+    showPublic(undefined);
+    account
+      .publicFunds()
+      .then((data) => {
+        if (active) showPublic(data);
+      })
+      .catch(() => {
+        if (active) showPublic(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [account, walletView, mode, snapshot, balanceRevision]);
+  const publicText = publicBalance
+    ? {
+        usdt: display(publicBalance.usdt, 8),
+        bnb: display(publicBalance.bnb, 12),
+      }
+    : undefined;
   const insights = {
     context: {
       balances: {
@@ -807,6 +843,7 @@ export default function Live({
         ppUSDT: Number(format(shares)),
       },
       live: true,
+      publicWallet: masked ? undefined : publicText,
       shareWei: shares.toString(),
       hide: masked,
       backupVerified: backupValid,
@@ -1039,7 +1076,8 @@ export default function Live({
         {import.meta.env.VITE_PRIVY_APP_ID && (
           <p>
             Email sign-in uses a Privy embedded wallet. Use the same email to
-            return to it.
+            return to it. Reloading the page or opening a new checkout requires
+            signing in again.
           </p>
         )}
       </details>
@@ -1053,18 +1091,30 @@ export default function Live({
     <button
       disabled={!!busy}
       onClick={() =>
-        review({
-          action: "Register",
-          summary:
-            "Complete BNB Chain registration with up to two public transactions. Gas applies. This does not pay a request.",
-          send: async () => {
-            const receipts = await account.session.registerKeystore();
-            if (receipts.some((r) => !r.status))
-              throw Error(
-                "Registration incomplete. Sync and retry the missing step.",
-              );
-            return receipts.at(-1)?.txHash ?? "";
-          },
+        task("Estimating registration gas", async () => {
+          const quote = await account.registrationCost();
+          const short = quote.balance < quote.cost;
+          review({
+            action: "Register",
+            insufficientGas: short,
+            summary:
+              "Complete BNB Chain registration with " +
+              quote.count +
+              " public transaction" +
+              (quote.count === 1 ? "" : "s") +
+              ". Estimated gas · " +
+              formatUnits(quote.cost, 18) +
+              " BNB. Actual gas may vary. This does not pay a request." +
+              (short ? " Add BNB before registering." : ""),
+            send: async () => {
+              const receipts = await account.session.registerKeystore();
+              if (receipts.some((r) => !r.status))
+                throw Error(
+                  "Registration incomplete. Sync and retry the missing step.",
+                );
+              return receipts.at(-1)?.txHash ?? "";
+            },
+          });
         })
       }
     >
@@ -1156,6 +1206,52 @@ export default function Live({
                 </div>
               )}
 
+              {walletView && (
+                <section
+                  className="public-funds"
+                  aria-label="Public wallet balances"
+                >
+                  <div>
+                    <strong>Public wallet</strong>
+                    <small>
+                      {publicBalance
+                        ? "BNB Chain · " +
+                          publicBalance.blockNumber.toLocaleString()
+                        : publicBalance === null
+                          ? "Balances unavailable"
+                          : "Checking balances…"}
+                    </small>
+                  </div>
+                  <div>
+                    <small>Available USDT</small>
+                    <strong>
+                      {masked
+                        ? "••••"
+                        : publicText
+                          ? publicText.usdt + " USDT"
+                          : "—"}
+                    </strong>
+                  </div>
+                  <div>
+                    <small>Gas balance</small>
+                    <strong>
+                      {masked
+                        ? "••••"
+                        : publicText
+                          ? publicText.bnb + " BNB"
+                          : "—"}
+                    </strong>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Refresh public balances"
+                    disabled={!!busy || publicBalance === undefined}
+                    onClick={() => reloadPublic((n) => n + 1)}
+                  >
+                    <RefreshCw />
+                  </button>
+                </section>
+              )}
               <div
                 className={
                   "desk-layout" +
@@ -1291,7 +1387,9 @@ export default function Live({
                   {focusedPay && account && (
                     <div className="stack">
                       <Line
-                        label={reg ? "Registered · Private USDT" : "Private USDT"}
+                        label={
+                          reg ? "Registered · Private USDT" : "Private USDT"
+                        }
                         value={
                           masked ? "••••" : formatUnits(shares, 18) + " ppUSDT"
                         }
@@ -1915,7 +2013,10 @@ export default function Live({
                 <strong>This spends real funds and cannot be reversed.</strong>
                 <button
                   className="primary"
-                  disabled={!!plan.yieldDeadline && now >= plan.yieldDeadline}
+                  disabled={
+                    !!plan.insufficientGas ||
+                    (!!plan.yieldDeadline && now >= plan.yieldDeadline)
+                  }
                   onClick={() => {
                     review(undefined);
                     task("Submitting transaction", confirmPlan);

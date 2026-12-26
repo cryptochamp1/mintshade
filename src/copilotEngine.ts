@@ -14,6 +14,7 @@ export type Insights = {
   pendingInvoices?: number;
   payrollUSDT?: number;
   live?: boolean;
+  publicWallet?: { usdt: string; bnb: string };
   shareWei?: string;
   backupVerified?: boolean;
   privateOrders?: number;
@@ -450,8 +451,15 @@ export function advise(
         "Wallet",
       );
     return answer(
-      "Shielded balances",
-      c.balances.BNB +
+      c.publicWallet ? "Wallet balances" : "Shielded balances",
+      (c.publicWallet
+        ? "Public wallet · " +
+          c.publicWallet.usdt +
+          " USDT and " +
+          c.publicWallet.bnb +
+          " BNB. Private balance · "
+        : "") +
+        c.balances.BNB +
         " BNB · " +
         plan.balance +
         " shares. Active notes only. A current redemption quote is needed for the underlying value. Note sizes and relay fees can limit how much you pay.",
