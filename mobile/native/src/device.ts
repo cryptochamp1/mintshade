@@ -3,18 +3,22 @@ import * as Sharing from "expo-sharing";
 import * as Notices from "expo-notifications";
 import * as Secure from "expo-secure-store";
 import * as Local from "expo-local-authentication";
-import { Platform } from "react-native";
+import { NativeModules, Platform } from "react-native";
 
 export async function verifyOwner() {
-  if (!(await Local.isEnrolledAsync())) return false;
-  return (
-    await Local.authenticateAsync({
-      promptMessage: "Unlock Mintshade",
-      cancelLabel: "Cancel",
-      disableDeviceFallback: true,
-      biometricsSecurityLevel: "strong",
-    })
-  ).success;
+  const separate =
+    Platform.OS === "android" &&
+    (Platform.Version === 28 || Platform.Version === 29);
+  const result = await Local.authenticateAsync({
+    promptMessage: "Unlock Mintshade",
+    cancelLabel: separate ? "Use device lock" : "Cancel",
+    disableDeviceFallback: separate,
+    fallbackLabel: "Use device passcode",
+    biometricsSecurityLevel: "strong",
+  });
+  if (result.success || !separate) return result.success;
+  if (["app_cancel", "system_cancel"].includes(result.error)) return false;
+  return (await NativeModules.MintshadeCredential.confirm()) === true;
 }
 export const pref = (key: string, on: boolean) =>
   Secure.setItemAsync("mintshade." + key, on ? "1" : "0");

@@ -9,7 +9,8 @@ import {
   mergeRows,
   validAddress,
 } from "../src/policy.ts";
-import { navigate, adapter } from "../src/adapter.ts";
+import { runInNewContext } from "node:vm";
+import { openCheckout, navigate, adapter } from "../src/adapter.ts";
 import { getRate } from "../src/rates.ts";
 test("scan accepts payment fragments only on the exact checkout host", () => {
   const good = start + "#pay/test-=_?id=abc&foo=1";
@@ -35,6 +36,7 @@ test("scan accepts payment fragments only on the exact checkout host", () => {
   ]) {
     assert(!allowedPage(url));
     assert(!checkout(url));
+    assert.throws(() => openCheckout(url));
   }
 });
 test("arbitrary navigation or wallet transactions cannot be dispatched", () => {
@@ -60,7 +62,7 @@ test("arbitrary navigation or wallet transactions cannot be dispatched", () => {
   assert.doesNotThrow(() => new Function(adapter));
   assert.doesNotMatch(
     adapter,
-    /localStorage|sessionStorage|eth_sendTransaction|signTypedData|\.sign-in input/,
+    /querySelector|setInterval|localStorage|sessionStorage|eth_sendTransaction|signTypedData|\.sign-in input/,
   );
 });
 test("offline entries discard secrets, resolve states monotonically, coalesce alerts", () => {
@@ -138,4 +140,53 @@ test("rate reads chain 56 at a single fresh block and checks Aave backing", asyn
   } finally {
     global.fetch = real;
   }
+});
+
+test("checkout uses one active wallet listener and drops duplicate balance snapshots", () => {
+  const messages = [],
+    routes = [];
+  const window = {
+    ReactNativeWebView: {
+      postMessage: (data) => messages.push(JSON.parse(data)),
+    },
+    dispatchEvent() {},
+  };
+  const scope = {
+    window,
+    top: window,
+    location: new URL(start),
+    Event,
+    HTMLAnchorElement: class {},
+    document: {
+      addEventListener() {},
+      createElement() {
+        return {};
+      },
+      head: { appendChild() {} },
+    },
+    setTimeout() {
+      return 1;
+    },
+    clearTimeout() {},
+  };
+  runInNewContext(adapter, scope);
+  const bridge = window.__mintshadeMobileV1;
+  const off = bridge.subscribe(() => assert.fail("inactive listener"));
+  const stop = bridge.subscribe((...args) => routes.push(args));
+  off();
+  bridge.publish({ kind: "wallet", hidden: true });
+  bridge.publish({ kind: "wallet", hidden: true });
+  const link = start + "#pay/abc_DEF-123";
+  runInNewContext(openCheckout(link), scope);
+  runInNewContext(navigate("CloseCheckout"), scope);
+  stop();
+  runInNewContext(openCheckout(link), scope);
+  assert.deepEqual(routes, [
+    ["Checkout", link],
+    ["CloseCheckout", undefined],
+  ]);
+  assert.deepEqual(
+    messages.map((m) => m.kind),
+    ["ready", "wallet", "unavailable"],
+  );
 });

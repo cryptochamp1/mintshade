@@ -2,7 +2,7 @@
   "expo": {
     "name": "Mintshade",
     "slug": "mintshade",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "orientation": "portrait",
     "icon": "./icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "app.mintshade.mobile",
-      "versionCode": 2,
+      "versionCode": 3,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./icon.png",
@@ -29,6 +29,28 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "mintshade.vercel.app",
+              "path": "/"
+            },
+            {
+              "scheme": "https",
+              "host": "mintshade.vercel.app",
+              "path": "/index.html"
+            }
+          ]
+        }
       ]
     },
     "plugins": [
@@ -50,8 +72,12 @@
       ],
       "expo-secure-store",
       "expo-local-authentication",
-      "expo-notifications"
+      "expo-notifications",
+      "./withAndroidBuild.cjs",
+      "./withDeviceCredentials.cjs"
     ],
-    "updates": { "enabled": false }
+    "updates": {
+      "enabled": false
+    }
   }
 }

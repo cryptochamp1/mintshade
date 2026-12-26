@@ -1,3 +1,4 @@
+import { phone, useMobileSession } from "./mobileSession";
 import { display } from "./earnPosition.ts";
 import { Options, Methods, StandardPayment } from "./Checkout";
 import { type PublicWallet, publicWallet, verifyPublic } from "./publicPayment";
@@ -95,7 +96,9 @@ export default function Live({
   initialOrders?: boolean;
   initialMode?: string;
 }) {
-  const payment = location.hash.startsWith("#pay/");
+  // Enter and leave phone checkout without remounting the unlocked session.
+  const [phoneInvoice, setPhoneInvoice] = useState("");
+  const payment = !!phoneInvoice || location.hash.startsWith("#pay/");
   const pilot = import.meta.env.VITE_LIVE_ONLY === "1";
   const webApp = (() => {
     try {
@@ -117,11 +120,13 @@ export default function Live({
   const [now, tick] = useState(Date.now);
   const initialLink = useMemo(() => {
     try {
-      return payment ? parseLink(location.hash.slice(5)) : undefined;
+      return payment
+        ? parseLink(phoneInvoice || location.hash.slice(5))
+        : undefined;
     } catch {
       return undefined;
     }
-  }, [payment]);
+  }, [payment, phoneInvoice]);
   const link = state?.latest ?? initialLink;
   const [standard, choose] = useState(true);
   const [publicAccount, connectPublic] = useState<PublicWallet>();
@@ -789,6 +794,20 @@ export default function Live({
     await refresh(account);
   }
   function leave() {
+    const device = phone();
+    if (device) {
+      // The native shell can destroy the WebView immediately on signedOut.
+      // Start provider logout and drop only its local session before then.
+      login.current?.destroy();
+      login.current = null;
+      try {
+        for (const key of Object.keys(localStorage))
+          if (key.startsWith("mintshade.login:")) localStorage.removeItem(key);
+      } catch {
+        // Still close the wallet if the OS has disabled web storage.
+      }
+      device.publish({ kind: "signedOut" });
+    }
     history.replaceState(null, "", location.pathname + location.search);
     back();
   }
@@ -835,6 +854,126 @@ export default function Live({
         bnb: display(publicBalance.bnb, 12),
       }
     : undefined;
+  useMobileSession(
+    () => {
+      if (!account) return;
+      const rows = sales
+        .flatMap((sale) => {
+          const state = states[sale.code];
+          if (!state) return [];
+          return [
+            {
+              key: sale.code.slice(0, 8).toUpperCase(),
+              status: state.canceled ? "Canceled" : state.status,
+              amount: masked
+                ? ""
+                : (sale.invoice?.offer.price.toFixed(2) ?? ""),
+            },
+          ];
+        })
+        .slice(0, 49);
+      if (/^0x[0-9a-f]{64}$/i.test(hash))
+        rows.unshift({ key: hash, status: "Broadcast", amount: "" });
+      return {
+        kind: "wallet",
+        address: account.ownerAddress,
+        hidden: masked,
+        busy:
+          !!busy ||
+          !!plan ||
+          !!compose ||
+          !!document.querySelector("dialog[open]"),
+        usdt: !masked && publicBalance ? format(publicBalance.usdt) : "",
+        gas: !masked && publicBalance ? format(publicBalance.bnb) : "",
+        privateUsd:
+          !masked && !readFailed && (progress || shares > 0n)
+            ? format(shares)
+            : "",
+        rows,
+      };
+    },
+    (action, url) => {
+      const client = phone();
+      if (!client) return;
+      const reject = () => client.publish({ kind: "unavailable" });
+      if (
+        submitting.current ||
+        busy ||
+        plan ||
+        compose ||
+        document.querySelector("dialog[open]")
+      )
+        return reject();
+      if (action === "Checkout" || action === "CloseCheckout") {
+        const open = action === "Checkout";
+        if (
+          open === !!phoneInvoice ||
+          (open && (invoice || (sent && !connected.current) || payment))
+        )
+          return reject();
+        let fragment = "";
+        if (open) {
+          if (
+            typeof url !== "string" ||
+            url.length > 12100 ||
+            !/^https:\/\/mintshade\.vercel\.app\/(?:index\.html)?#pay\/[a-zA-Z0-9_./?=&%+~*-]+$/.test(
+              url,
+            ) ||
+            /\s/.test(url)
+          )
+            return client.publish({ kind: "invalid" });
+          fragment = url.split("#pay/")[1];
+          try {
+            parseLink(fragment);
+          } catch {
+            return client.publish({ kind: "invalid" });
+          }
+        }
+        // Keep the original hash intact for both payment confirmation guards.
+        // Changing location.hash directly would tear down the Privy provider.
+        readVersion.current++;
+        history.replaceState(null, "", open ? "/#pay/" + fragment : "/");
+        setPhoneInvoice(fragment);
+        orderState(undefined);
+        report("");
+        choose(true);
+        tick(Date.now());
+        go(open ? "Pay" : "Business");
+        reloadPublic((n) => n + 1);
+        client.publish({ kind: open ? "opened" : "closed" });
+        return;
+      }
+      if (action === "Logout") {
+        leave();
+        return;
+      }
+      if (!account || payment) return reject();
+      if (action === "Mask" || action === "Unmask") {
+        if (action === "Mask" && (mode === "Earn" || mode === "Redeem"))
+          reset();
+        mask(action === "Mask");
+        return;
+      }
+      if (action === "Invoice") {
+        go("Orders");
+        editor({ kind: "invoice" });
+        return;
+      }
+      if (action === "Sync") {
+        go("Deposit");
+        void task("Syncing notes", () => refresh(account, true));
+        return;
+      }
+      const target =
+        action === "Overview"
+          ? "Business"
+          : action === "Backup & recovery"
+            ? "Recovery"
+            : action;
+      if (![...modes, ...desk].includes(target)) return reject();
+      go(target);
+    },
+  );
   const insights = {
     context: {
       balances: {

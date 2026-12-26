@@ -27,10 +27,11 @@ import {
   Trash2,
 } from "./src/icons";
 import { randomUUID } from "expo-crypto";
-import { adapter, navigate } from "./src/adapter";
+import { adapter, navigate, openCheckout } from "./src/adapter";
 import {
   start,
   allowedPage,
+  checkout as validCheckout,
   amount,
   empty,
   eventRow,
@@ -65,6 +66,7 @@ import {
 } from "./src/Screens";
 import { color, CTA, Intro, Mark, Row, s, Tap, tick } from "./src/design";
 
+const webSource = { uri: start };
 export default function Root() {
   return (
     <SafeAreaProvider>
@@ -86,13 +88,16 @@ function App() {
     [offline, setOffline] = useState(false);
   const [session, setSession] = useState(false),
     [panel, show] = useState(false),
-    [checkout, setCheckout] = useState(""),
+    [checkout, setCheckout] = useState(false),
     [failure, fail] = useState(false);
   const [channel] = useState(() => randomUUID());
   const script = React.useMemo(
     () => adapter.replace("__NATIVE_CHANNEL__", channel),
     [channel],
   );
+  const linkQueue = useRef(""),
+    attached = useRef(false),
+    [incoming, receiveLink] = useState("");
   const web = useRef<WebView>(null),
     scroller = useRef<ScrollView>(null);
   const wallet = useRef(""),
@@ -136,7 +141,7 @@ function App() {
       if (!(await verifyOwner())) {
         Alert.alert(
           "Unlock unavailable",
-          "Use an enrolled fingerprint or Face ID. You can also reset the local app lock and sign back in.",
+          "Use your fingerprint, Face ID or device credential. You can also reset the local app lock and sign back in.",
         );
         return;
       }
@@ -182,7 +187,9 @@ function App() {
     show(false);
     busy.current = false;
     pending.current = undefined;
-    setCheckout("");
+    setCheckout(false);
+    linkQueue.current = "";
+    attached.current = false;
     setPage("Home");
     fail(false);
   }
@@ -205,11 +212,13 @@ function App() {
     clearView();
   }
   async function toggleBio() {
+    if (checking.current) return;
+    checking.current = true;
     try {
       if (!(await verifyOwner())) {
         Alert.alert(
-          "Biometrics required",
-          "Enroll a strong fingerprint or Face ID in device settings first.",
+          "Device lock required",
+          "Set up a screen lock in your device settings first.",
         );
         return;
       }
@@ -224,6 +233,8 @@ function App() {
         "Device protection unavailable",
         "Check your security settings and try again.",
       );
+    } finally {
+      checking.current = false;
     }
   }
   async function toggleAlerts() {
@@ -259,11 +270,64 @@ function App() {
     show(true);
     setSession(true);
   }
+  function requestInvoice(url: string) {
+    if (!validCheckout(url)) return;
+    if (busy.current || checkout || linkQueue.current) {
+      Alert.alert("Finish the current review first");
+      return;
+    }
+    pending.current = undefined;
+    if (attached.current && web.current)
+      web.current.injectJavaScript(openCheckout(url));
+    else {
+      linkQueue.current = url;
+      heading("Opening checkout");
+      show(true);
+      setSession(true);
+    }
+  }
+  useEffect(() => {
+    let mounted = true,
+      opened = false;
+    function handle(url: string | null) {
+      if (!mounted || !validCheckout(url)) return;
+      opened = true;
+      receiveLink(url);
+    }
+    const sub = Linking.addEventListener("url", (e) => handle(e.url));
+    void Linking.getInitialURL()
+      .then((url) => {
+        if (!opened) handle(url);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, []);
+  useEffect(() => {
+    if (!incoming || locked || hidden || splash || !ready) return;
+    receiveLink("");
+    Alert.alert(
+      "Open Mintshade checkout?",
+      "Review the invoice in this wallet. No funds move when you open a link.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Review",
+          onPress: () => {
+            if (foreground.current) requestInvoice(incoming);
+          },
+        },
+      ],
+    );
+  }, [incoming, locked, hidden, splash, ready]);
   function back() {
     if (checkout) {
-      setCheckout("");
+      web.current?.injectJavaScript(navigate("CloseCheckout"));
       return true;
     }
+    linkQueue.current = "";
     if (panel) {
       if (busy.current) {
         Alert.alert("Finish or close the wallet review first.");
@@ -303,7 +367,7 @@ function App() {
       }),
     [],
   );
-  async function onWalletMessage(e: WebViewMessageEvent, isCheckout = false) {
+  async function onWalletMessage(e: WebViewMessageEvent) {
     const { url, data } = e.nativeEvent;
     if (!allowedPage(url) || data.length > 19 * 1024 * 1024) return;
     let msg;
@@ -318,7 +382,7 @@ function App() {
         sharing.current ||
         locked ||
         !foreground.current ||
-        (!panel && !isCheckout)
+        (!panel && !checkout)
       )
         return;
       sharing.current = true;
@@ -331,7 +395,35 @@ function App() {
       }
       return;
     }
-    if (isCheckout || url !== start) return;
+    if (msg.kind === "ready") {
+      attached.current = true;
+      const queued = linkQueue.current;
+      linkQueue.current = "";
+      if (queued) web.current?.injectJavaScript(openCheckout(queued));
+      return;
+    }
+    if (msg.kind === "updateRequired") {
+      clearView();
+      Alert.alert(
+        "Wallet unavailable",
+        "Reconnect to load the latest secure workspace.",
+      );
+      return;
+    }
+    if (msg.kind === "opened" || msg.kind === "closed") {
+      setCheckout(msg.kind === "opened");
+      show(false);
+      if (msg.kind === "closed") setPage("Home");
+      return;
+    }
+    if (msg.kind === "invalid") {
+      show(false);
+      Alert.alert(
+        "Invalid checkout",
+        "Request a fresh link from the merchant.",
+      );
+      return;
+    }
     if (msg.kind === "signedOut") {
       clearView();
       void clearRecords().catch(() => Alert.alert("Unable to clear history"));
@@ -339,8 +431,8 @@ function App() {
     }
     if (msg.kind === "unavailable") {
       Alert.alert(
-        "Open this tool in the wallet",
-        "The workspace is still loading or has changed.",
+        "Wallet busy",
+        "Close any review or finish signing in before switching screens.",
       );
       return;
     }
@@ -350,6 +442,8 @@ function App() {
       !Array.isArray(msg.rows)
     )
       return;
+    // Wait for the initial unlock and book refresh before routing the pending action.
+    if (!wallet.current && msg.busy) return;
     const change = wallet.current !== msg.address;
     if (change) {
       wallet.current = msg.address;
@@ -359,7 +453,7 @@ function App() {
       setRows([]);
       const requested = pending.current;
       pending.current = undefined;
-      if (requested) execute(requested);
+      if (requested && !checkout) execute(requested);
       else {
         show(false);
         setPage("Home");
@@ -368,17 +462,13 @@ function App() {
       if (wallet.current !== msg.address) return;
     }
     busy.current = !!msg.busy;
-    setFunds((prev) => ({
+    setFunds({
       address: msg.address,
       hidden: !!msg.hidden,
-      usdt: msg.funds ? amount(msg.usdt) : change ? "" : prev.usdt,
-      gas: msg.funds ? amount(msg.gas) : change ? "" : prev.gas,
-      privateUsd: msg.privatePanel
-        ? amount(msg.privateUsd)
-        : change
-          ? ""
-          : prev.privateUsd,
-    }));
+      usdt: amount(msg.usdt),
+      gas: amount(msg.gas),
+      privateUsd: amount(msg.privateUsd),
+    });
     // An open order can be delivered between two checks, with no Submitted event.
     for (const row of msg.rows.slice(0, 50)) {
       if (
@@ -411,18 +501,17 @@ function App() {
       if (result.notify && alerts) void alertUpdate().catch(() => {});
     }
   }
-  function browser(url: string, scan = false) {
+  function browser() {
     return (
       <WebView
-        key={url}
-        ref={scan ? undefined : web}
-        source={{ uri: url }}
+        ref={web}
+        source={webSource}
         injectedJavaScript={script}
-        onMessage={(e) => void onWalletMessage(e, scan)}
+        onMessage={(e) => void onWalletMessage(e)}
         onShouldStartLoadWithRequest={(req) => {
           if (req.isTopFrame === false)
             return req.url.startsWith("https://") || req.url === "about:blank";
-          if (scan ? req.url === url : allowedPage(req.url)) return true;
+          if (allowedPage(req.url)) return true;
           if (/^https:\/\/bscscan\.com\/tx\/0x[\da-f]{64}$/i.test(req.url))
             Alert.alert(
               "Open BscScan?",
@@ -545,7 +634,7 @@ function App() {
                   <Earn funds={funds} rate={rate} go={go} refresh={refresh} />
                 )}
                 {page === "Scan" && !locked && !hidden && (
-                  <Scanner open={setCheckout} />
+                  <Scanner open={requestInvoice} />
                 )}
                 {page === "Business" && <Business {...props} />}
                 {page === "Receive" && funds.address !== "" && (
@@ -577,10 +666,10 @@ function App() {
                     <View style={s.panel}>
                       <Row
                         icon={Fingerprint}
-                        title="Biometric lock"
+                        title="Device lock"
                         hint={
                           bio
-                            ? "On · Lock when backgrounded"
+                            ? "On · Biometrics or device credential"
                             : "Off · Also enables encrypted offline history"
                         }
                         run={() => void toggleBio()}
@@ -625,6 +714,32 @@ function App() {
                     </View>
                     <View style={s.panel}>
                       <Row
+                        icon={KeyRound}
+                        title="External wallet"
+                        hint="Open Mintshade in MetaMask"
+                        run={() =>
+                          Alert.alert(
+                            "Open MetaMask?",
+                            "Use Connect browser wallet in the MetaMask browser. Your current session and payment links stay here.",
+                            [
+                              { text: "Cancel" },
+                              {
+                                text: "Open",
+                                onPress: () =>
+                                  void Linking.openURL(
+                                    "metamask://dapp/mintshade.vercel.app/",
+                                  ).catch(() =>
+                                    Alert.alert(
+                                      "Open your wallet browser",
+                                      "Visit https://mintshade.vercel.app/ and select Connect browser wallet.",
+                                    ),
+                                  ),
+                              },
+                            ],
+                          )
+                        }
+                      />
+                      <Row
                         icon={ShieldCheck}
                         title="Privacy Center"
                         run={() => go("Privacy Center")}
@@ -657,20 +772,17 @@ function App() {
           )}
           {session && (
             <View
-              pointerEvents={panel && !checkout ? "auto" : "none"}
-              accessibilityElementsHidden={!panel || !!checkout}
+              pointerEvents={visible ? "auto" : "none"}
+              accessibilityElementsHidden={!visible}
               importantForAccessibility={
-                panel && !checkout ? "auto" : "no-hide-descendants"
+                visible ? "auto" : "no-hide-descendants"
               }
-              style={[
-                StyleSheet.absoluteFill,
-                { opacity: panel && !checkout ? 1 : 0 },
-              ]}
+              style={[StyleSheet.absoluteFill, { opacity: visible ? 1 : 0 }]}
             >
-              {browser(start)}
+              {browser()}
             </View>
           )}
-          {checkout !== "" && browser(checkout, true)}
+
           {failure && (
             <View
               style={[
@@ -701,7 +813,7 @@ function App() {
           <Text style={s.headline}>Mintshade</Text>
           {locked && !hidden && (
             <>
-              <CTA label="Unlock with biometrics" run={() => void unlock()} />
+              <CTA label="Unlock Mintshade" run={() => void unlock()} />
               <Tap label="Reset lock" run={reset}>
                 <Text style={[s.link, { textAlign: "center", padding: 14 }]}>
                   Reset lock and sign out
